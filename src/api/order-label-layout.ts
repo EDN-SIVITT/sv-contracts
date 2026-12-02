@@ -75,6 +75,12 @@ export interface OrderLabelLayout {
   fontScale: number;
   /** ลำดับบล็อกบน → ล่าง (ครบ 4 ไม่ซ้ำ) — สองคอลัมน์: ผู้รับอยู่ซ้ายเสมอ ที่เหลือเรียงในคอลัมน์ขวาตามลำดับนี้ */
   blockOrder: OrderLabelBlock[];
+  /**
+   * จัดข้อความทั้งดวง (`T-273` · SV-ADR-184) — ดวงกำหนดเอง ไม่สืบทอดจากหน้าที่วางดวง (ตัวอย่างในตั้งค่า = หน้าพิมพ์)
+   * `CENTER` = ผู้ส่ง · ผู้รับ · รายการ · เลขที่/วันที่ กึ่งกลางทุกบรรทัด (ผู้รับกึ่งกลางด้วยไม่ว่า `recipientAlign` จะเป็นอะไร)
+   */
+  textAlign: OrderLabelAlign;
+  /** จัดเฉพาะบล็อกผู้รับ — มีผลเมื่อ `textAlign = LEFT` */
   recipientAlign: OrderLabelAlign;
   barcodePosition: OrderLabelBarcodePosition;
   showCaptions: boolean;
@@ -96,6 +102,7 @@ export const ORDER_LABEL_LAYOUT_DEFAULT: OrderLabelLayout = Object.freeze({
   rotation: 0,
   fontScale: 100,
   blockOrder: [OrderLabelBlock.SENDER, OrderLabelBlock.RECIPIENT, OrderLabelBlock.ITEMS, OrderLabelBlock.FOOTER],
+  textAlign: OrderLabelAlign.LEFT,
   recipientAlign: OrderLabelAlign.LEFT,
   barcodePosition: OrderLabelBarcodePosition.INLINE,
   showCaptions: true,
@@ -151,6 +158,8 @@ function blockOrderOf(value: unknown): OrderLabelBlock[] {
 /**
  * ค่าใดก็ได้ (JSON จาก DB/คำขอ · ข้อความ JSON · `null`) → แบบที่ใช้ได้เสมอ — ช่องที่ไม่รู้จักถูกทิ้ง · ช่องผิดชนิด = ค่าเริ่มต้นของช่องนั้น
  * ไม่ throw (หน้าพิมพ์ต้องพิมพ์ได้เสมอแม้ค่าใน DB ถูกแก้ผิด)
+ * ข้อยกเว้นเดียว `textAlign` (`T-273` · SV-ADR-184): แบบที่ **ไม่มีช่องนี้เลย** = บันทึกก่อนมีช่อง → ผู้ออกแบบเห็นตัวอย่างกึ่งกลางทั้งดวง
+ * (กรอบตัวอย่างเดิมไหลเข้าดวง) จึงตีความเป็น `CENTER` ให้พิมพ์ตรงกับที่เห็น · `null`/ค่าเสียทั้งก้อน = ค่าเริ่มต้น (`LEFT` = หน้าพิมพ์เดิม) · ช่องมีแต่ค่าผิด = `LEFT`
  */
 export function normalizeOrderLabelLayout(raw: unknown): OrderLabelLayout {
   let source: unknown = raw;
@@ -162,7 +171,8 @@ export function normalizeOrderLabelLayout(raw: unknown): OrderLabelLayout {
     }
   }
   const d = ORDER_LABEL_LAYOUT_DEFAULT;
-  const o = (typeof source === 'object' && source !== null && !Array.isArray(source) ? source : {}) as Record<string, unknown>;
+  const saved = typeof source === 'object' && source !== null && !Array.isArray(source);
+  const o = (saved ? source : {}) as Record<string, unknown>;
   const rawText = (typeof o.text === 'object' && o.text !== null && !Array.isArray(o.text) ? o.text : {}) as Record<string, unknown>;
   const text = {} as Record<OrderLabelTextField, OrderLabelTextStyle>;
   for (const field of ORDER_LABEL_TEXT_FIELDS) {
@@ -177,6 +187,7 @@ export function normalizeOrderLabelLayout(raw: unknown): OrderLabelLayout {
     rotation: pick(o.rotation, ORDER_LABEL_ROTATIONS, d.rotation),
     fontScale: clampInt(o.fontScale, ORDER_LABEL_FONT_SCALE_BOUNDS, d.fontScale),
     blockOrder: blockOrderOf(o.blockOrder),
+    textAlign: pick(o.textAlign, Object.values(OrderLabelAlign), saved && !('textAlign' in o) ? OrderLabelAlign.CENTER : d.textAlign),
     recipientAlign: pick(o.recipientAlign, Object.values(OrderLabelAlign), d.recipientAlign),
     barcodePosition: pick(o.barcodePosition, Object.values(OrderLabelBarcodePosition), d.barcodePosition),
     showCaptions: bool(o.showCaptions, d.showCaptions),
