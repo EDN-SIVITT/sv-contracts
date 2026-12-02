@@ -44,6 +44,12 @@ export interface ChatThreadListItemView {
    */
   donorSeenAt: string | null;
   /**
+   * `T-275` · `REQ-CHT-038` · SV-ADR-186 — ระบบส่งข้อความอัตโนมัติ (เช่นข้อความต้อนรับ · `ChatAutoKind`) เข้าห้องนี้ล่าสุดเมื่อไร **และยังไม่มีเจ้าหน้าที่เปิดดูห้อง**
+   * (`chat_threads.auto_notice_at`) · เว็บแสดงป้าย "AUTO" ข้าง badge ยังไม่อ่าน · เปิดห้อง (`POST /chat/threads/:id/read`) = `null` ·
+   * ไม่นับเป็นข้อความยังไม่อ่าน (`unreadCount`) และไม่เริ่มตัวจับเวลารอตอบ (`awaitingSince`)
+   */
+  autoNoticeAt: string | null;
+  /**
    * `SV-CR-017` §2 · SV-ADR-129 — ผู้บริจาค (ยังไม่ลบ) ที่ผูก LINE ของห้องนี้ · ยังไม่ผูก = `null`
    * join ตอนอ่าน (`donors.line_user_active` unique = 1:1) — ผูก/ยกเลิก/แก้ชื่อจากที่ไหนก็ได้ค่าล่าสุดเมื่อโหลดใหม่
    */

@@ -18,3 +18,19 @@ export const ChatMessageType = {
   UNKNOWN: 'UNKNOWN',
 } as const;
 export type ChatMessageType = (typeof ChatMessageType)[keyof typeof ChatMessageType];
+
+/**
+ * ข้อความที่**ระบบส่งเองอัตโนมัติ** (ไม่มีเจ้าหน้าที่กดส่ง) แล้วลงห้องแชทให้เห็น (`T-275` · `REQ-CHT-038` · SV-ADR-186) — เก็บใน `chat_messages.payload.auto`
+ * ตอนนี้มีชนิดเดียว: ข้อความต้อนรับตอนเพิ่มเพื่อน (`follow` · แม่แบบ `welcome` · SV-ADR-014) · Broadcast / ส่งจาก CMS **ไม่ใช่** (มีคนกดส่ง)
+ */
+export const ChatAutoKind = {
+  WELCOME: 'WELCOME',
+} as const;
+export type ChatAutoKind = (typeof ChatAutoKind)[keyof typeof ChatAutoKind];
+export const CHAT_AUTO_KINDS = Object.values(ChatAutoKind) as readonly ChatAutoKind[];
+
+/** ชนิดข้อความอัตโนมัติของข้อความนี้ (`payload.auto`) — ไม่ใช่ / ค่านอก enum = `null` */
+export function chatAutoKindOf(message: { payload?: Record<string, unknown> | null } | null | undefined): ChatAutoKind | null {
+  const value = message?.payload?.auto;
+  return CHAT_AUTO_KINDS.find((kind) => kind === value) ?? null;
+}
