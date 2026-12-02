@@ -365,6 +365,11 @@ export interface ChatUnreadCount {
   threads: number;
   /** ผลรวมข้อความที่ยังไม่อ่าน */
   messages: number;
+  /**
+   * `T-276` · `REQ-CHT-039` · SV-ADR-187 — จำนวนห้องที่มีป้าย AUTO (`auto_notice_at` ไม่ว่าง = ระบบส่งข้อความอัตโนมัติแล้วยังไม่มีใครเปิดดู)
+   * = เม็ดยาส้ม "AUTO" บนเมนู Chat · **แยกจาก** `threads` (ห้องเดียวอาจนับทั้งคู่) · API ก่อน `T-276` ไม่ส่ง → เว็บถือเป็น 0
+   */
+  autoThreads: number;
 }
 
 export interface ChatUnreadSummary extends ChatUnreadCount {
