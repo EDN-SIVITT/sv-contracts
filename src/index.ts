@@ -23,6 +23,8 @@ export * from './api/sequence-code';
 export * from './api/souvenirs';
 export * from './api/souvenir-units';
 export * from './api/orders';
+export * from './api/order-label-layout';
+export * from './api/bulk-status';
 export * from './api/shipping-carriers';
 export * from './api/money';
 export * from './api/donations';

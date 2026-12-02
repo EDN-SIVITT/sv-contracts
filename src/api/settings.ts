@@ -146,6 +146,11 @@ export const SettingKey = {
   /** พิมพ์บาร์โค้ด Code 128 ของเลขที่ออเดอร์ — `REQ-SET-045` · ค่าเริ่มต้น `true` */
   ORDER_LABEL_SHOW_BARCODE: 'order.labelShowBarcode',
   /**
+   * แบบใบแปะหน้า (JSON · `T-272` · SV-ADR-183) — แม่แบบ · หมุน · ตัวอักษรต่อชนิดข้อมูล · ลำดับบล็อก · ตัวเลือกย่อย · `null` = ค่าเริ่มต้น (หน้าตาเดิม) ·
+   * ตัวตีความกลาง `normalizeOrderLabelLayout` (`./order-label-layout.ts`) — API ปรับค่าก่อนเก็บ · ตั้งค่าในเมนู ตั้งค่า → ใบแปะหน้ากล่อง (`T-271`)
+   */
+  ORDER_LABEL_LAYOUT: 'order.labelLayout',
+  /**
    * สีสถานะออเดอร์ `#RRGGBB` (บังคับ) — `REQ-SET-050` · SV-ADR-075 · `T-111` · ลำดับ = `OrderStatus` · แผนที่สถานะ → key = `ORDER_STATUS_COLOR_KEYS` (`./orders.ts`) ·
    * ค่าเริ่มต้น `ORDER_STATUS_COLOR_DEFAULTS` · badge/แท็บทุกหน้าอ่านผ่าน `GET /orders/status-colors` (สิทธิ์ออเดอร์ READ_ONLY · ค่าเสีย/ว่าง = ค่าเริ่มต้น)
    */

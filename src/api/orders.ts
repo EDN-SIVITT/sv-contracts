@@ -1,6 +1,7 @@
 import type { DonationStatus, PaymentSlipFileView } from './donations';
 import type { DonorAddressFormat, DonorAddressView, DonorStatus } from './donors';
 import type { OrderRatingView } from './liff-donor';
+import type { OrderLabelLayout } from './order-label-layout';
 import type { ApiListResponse } from './response';
 import { formatSequenceCode } from './sequence-code';
 import { SettingKey } from './settings';
@@ -289,6 +290,8 @@ export interface OrderLabelSettings {
   senderAddress: string;
   showItems: boolean;
   showBarcode: boolean;
+  /** แบบใบแปะหน้า (`T-272`) — API รุ่นก่อนไม่มีช่องนี้ · ผู้ใช้ต้องผ่าน `normalizeOrderLabelLayout` เสมอ (ไม่มี/เสีย = หน้าตาเดิม) */
+  layout?: OrderLabelLayout;
 }
 
 // ── โมเดล (`orders` + `order_items` · CR ข้อ 2.1) ───────────────────────────────────────────────
