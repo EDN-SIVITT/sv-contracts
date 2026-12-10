@@ -1,4 +1,5 @@
 import { LIFF_LOCALES, type LiffLocale } from './liff';
+import { readLiffThemeColors, type LiffThemeColors } from './liff-color-theme';
 
 /**
  * ธีมหน้า LINE OA ผู้บริจาค (`SV-CR-017` §6 · SV-ADR-132 · `T-184`) — ตั้งค่า → หมวด `liff` "LINE OA ผู้บริจาค"
@@ -78,6 +79,8 @@ export interface BrandingLiffView {
   topBarEnabled: boolean;
   profileCover: { version: string } | null;
   pageBackground: { version: string } | null;
+  /** สีของธีมที่ใช้อยู่ (`T-279` · SV-ADR-189) — `null` = ธีมเริ่มต้น (สีของ `globals.css`) */
+  colors: LiffThemeColors | null;
 }
 
 export const BRANDING_LIFF_DEFAULTS: BrandingLiffView = {
@@ -87,6 +90,7 @@ export const BRANDING_LIFF_DEFAULTS: BrandingLiffView = {
   topBarEnabled: true,
   profileCover: null,
   pageBackground: null,
+  colors: null,
 };
 
 export function isLiffLocale(value: unknown): value is LiffLocale {
@@ -123,6 +127,7 @@ export function readBrandingLiff(raw: unknown): BrandingLiffView {
     topBarEnabled: value.topBarEnabled !== false,
     profileCover: image(value.profileCover),
     pageBackground: image(value.pageBackground),
+    colors: readLiffThemeColors(value.colors),
   };
 }
 

@@ -40,6 +40,7 @@ export * from './api/ref-no-colors';
 export * from './api/liff';
 export * from './api/liff-donor';
 export * from './api/liff-theme';
+export * from './api/liff-color-theme';
 export * from './api/sms';
 export * from './api/session';
 export * from './api/history';

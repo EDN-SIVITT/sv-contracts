@@ -235,6 +235,11 @@ export const SettingKey = {
   LIFF_TOP_BAR_ENABLED: 'liff.topBarEnabled',
   LIFF_DONOR_MODE: 'liff.donorMode',
   LIFF_PRIMARY_CAMPAIGN_ID: 'liff.primaryCampaignId',
+  /**
+   * ธีมสีหน้า LINE OA ที่สร้างเอง + ตัวที่ใช้อยู่ (JSON `LiffColorThemeStore` · `T-279` · SV-ADR-189 · `0070`) —
+   * **จัดการผ่าน `/settings/liff/themes` เท่านั้น** อยู่ใน `MANAGED_SETTING_KEYS` · ว่าง = ธีมเริ่มต้น (สีเดิม)
+   */
+  LIFF_COLOR_THEMES: 'liff.colorThemes',
 } as const;
 export type SettingKey = (typeof SettingKey)[keyof typeof SettingKey];
 
@@ -488,6 +493,8 @@ export const MANAGED_SETTING_KEYS: readonly string[] = [
   // SV-ADR-132 — รูปธีมหน้า LINE OA (`/settings/liff/images/:slot`)
   SettingKey.LIFF_PROFILE_COVER_IMAGE,
   SettingKey.LIFF_PAGE_BACKGROUND_IMAGE,
+  // SV-ADR-189 — ธีมสีหน้า LINE OA (`/settings/liff/themes`)
+  SettingKey.LIFF_COLOR_THEMES,
 ];
 
 /** บีบค่าให้อยู่ในช่วงที่รับได้ — ใช้ตอน "อ่าน" ค่าที่อาจถูกเขียนไว้ก่อนมีกฎนี้ */

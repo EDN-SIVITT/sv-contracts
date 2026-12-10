@@ -330,6 +330,15 @@ export const ErrorCode = {
   DONATION_IMPORT_INVALID: 'DONATION_IMPORT_INVALID',
   /** ยืนยันนำเข้าด้วยไฟล์ที่ไม่ใช่ไฟล์ที่ตรวจไว้ (`sha256` ไม่ตรง) หรือข้อมูลมีแถวผิด — 409 `details { expected, actual }` · ตรวจไฟล์ใหม่ก่อน */
   DONATION_IMPORT_FILE_MISMATCH: 'DONATION_IMPORT_FILE_MISMATCH',
+  // ── ธีมสีหน้า LINE OA (`T-279` · SV-ADR-189) — ไม่พบธีม = `NOT_FOUND` · ยังไม่รัน `0070` = `SETTING_NOT_INSTALLED` ──
+  /** ชื่อธีมซ้ำกับธีมอื่น (ไม่สนตัวพิมพ์) — 422 `details { field: 'name', name }` */
+  LIFF_COLOR_THEME_NAME_TAKEN: 'LIFF_COLOR_THEME_NAME_TAKEN',
+  /** ลบธีมที่หน้า LINE OA ใช้อยู่ — 409 `details { id }` (เลือกใช้ธีมอื่นก่อน) */
+  LIFF_COLOR_THEME_IN_USE: 'LIFF_COLOR_THEME_IN_USE',
+  /** แก้/ลบธีมเริ่มต้นของระบบ — 409 (ทำสำเนาแล้วแก้สำเนาแทน) */
+  LIFF_COLOR_THEME_LOCKED: 'LIFF_COLOR_THEME_LOCKED',
+  /** จำนวนธีมเต็ม `LIFF_COLOR_THEMES_MAX` — 422 `details { max }` */
+  LIFF_COLOR_THEMES_LIMIT: 'LIFF_COLOR_THEMES_LIMIT',
   /** ใช้กับ validation error ทั่วไปที่ไม่มี code เฉพาะ */
   VALIDATION_FAILED: 'VALIDATION_FAILED',
   NOT_FOUND: 'NOT_FOUND',
