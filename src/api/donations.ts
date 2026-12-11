@@ -1,3 +1,4 @@
+import type { DeliveryInput, DeliveryMethod, DeliveryView } from './delivery';
 import type { DonorStatus } from './donors';
 import type { FundraisingRef } from './fundraising';
 import { parseMoneyToSatang } from './money';
@@ -376,7 +377,24 @@ export interface DonationItemView {
   imageVersion: string | null;
 }
 
-/** query ของ `GET /donations` — `q` ค้นเลขที่ · รหัส/ชื่อ/เบอร์ผู้บริจาค · เรียง `donation_date DESC, id DESC` */
+/**
+ * ลำดับของ `GET /donations` (`?sort=` · `T-285`) — ไม่ส่ง = `created_desc` (บันทึกล่าสุดก่อน) · ค่าอื่น = 400 ·
+ * `created_*` = เวลาที่บันทึก (`created_at` · ค่าเท่ากัน `id` ทิศเดียวกัน) · `donor_name_*` = ชื่อผู้บริจาคตามพจนานุกรมไทย
+ * (ชื่อว่าง = ท้ายสุดทั้ง 2 ทิศ · ค่าเท่ากัน `created_at DESC, id DESC`) · `donation_date_desc` = ลำดับเดิมก่อน `T-285` (`donation_date DESC, id DESC`)
+ */
+export const DonationSort = {
+  CREATED_DESC: 'created_desc',
+  CREATED_ASC: 'created_asc',
+  DONATION_DATE_DESC: 'donation_date_desc',
+  DONOR_NAME_ASC: 'donor_name_asc',
+  DONOR_NAME_DESC: 'donor_name_desc',
+} as const;
+export type DonationSort = (typeof DonationSort)[keyof typeof DonationSort];
+/** ลำดับตัวเลือกใน dropdown "เรียงตาม" (ตัวแรก = ค่าเริ่มต้น) */
+export const DONATION_SORTS = Object.values(DonationSort) as readonly DonationSort[];
+export const DONATION_SORT_DEFAULT: DonationSort = DonationSort.CREATED_DESC;
+
+/** query ของ `GET /donations` — `q` ค้นเลขที่ · รหัส/ชื่อ/เบอร์ผู้บริจาค · เรียงตาม `sort` (ไม่ส่ง = `created_at DESC, id DESC`) */
 export interface DonationListQuery {
   q?: string;
   status?: DonationStatus;
@@ -392,6 +410,10 @@ export interface DonationListQuery {
   campaignId?: string;
   /** แหล่งที่มา (`SV-CR-017` §5 · `T-183` · 3 ค่า `T-267`) — `DonationSourceFilter` · ค่าอื่น = 400 */
   source?: DonationSourceFilter;
+  /** วิธีรับของที่ระลึก (`T-289` · SV-ADR-194) — เฉพาะรายการที่มีของที่ระลึก (`souvenirTotalQty > 0`) · ค่าอื่น = 400 */
+  delivery?: DeliveryMethod;
+  /** ลำดับ (`T-285`) — `DonationSort` · ไม่ส่ง = `DONATION_SORT_DEFAULT` */
+  sort?: DonationSort;
   page?: number;
   perPage?: number;
 }
@@ -454,6 +476,8 @@ export interface DonationListItemView {
    * มีค่าเฉพาะ `ORDERED` (≥ 1 ใบ · แยกได้ ≤ `DONATION_ORDER_SPLIT_MAX`) · `[]` = ยังไม่ออก/ยกเลิกทั้งหมดแล้ว
    */
   orders: DonationOrderRef[];
+  /** วิธีรับของที่ระลึก (`T-289` · SV-ADR-194) — คอลัมน์ "จัดส่ง/รับเอง" ของรายการ · รายการก่อน `0072` = `SHIPPING` */
+  deliveryMethod: DeliveryMethod;
   createdAt: string;
 }
 
@@ -528,6 +552,8 @@ export interface DonationView extends DonationListItemView, OrderRecipientView {
   totalValue: string;
   /** Σ `lineDonationThreshold` (สตางค์ · integer) — `"4500.00"` · ไม่มีรายการ = `"0.00"` · เท่ากับ `souvenirTotalThreshold` (cache) · คงเหลือจากยอด = `amount − ค่านี้` */
   totalDonationThreshold: string;
+  /** วิธีรับของที่ระลึก + ข้อมูลรับเอง (snapshot · `T-288` · SV-ADR-194) */
+  delivery: DeliveryView;
 }
 
 // ── input ─────────────────────────────────────────────────────────────────────────────────────
@@ -572,6 +598,11 @@ export interface DonationCreateInput {
   additionalInfo?: string;
   /** แสดงข้อมูลประกอบในหน้า LINE OA ของผู้บริจาค · ไม่ส่ง = `true` (สร้าง) / คงเดิม (แก้ไข) */
   additionalInfoDonorVisible?: boolean;
+  /**
+   * วิธีรับของที่ระลึก (`T-288` · SV-ADR-194) — ไม่ส่ง = จัดส่ง (สร้าง) / คงเดิม (แก้ไข) · `SHIPPING` = ล้างข้อมูลรับเอง ·
+   * `PICKUP` = ไม่ใช้ที่อยู่ของ `recipient` (ส่งแค่ชื่อ/โทร ที่อยู่เดิมคงไว้) · ตรวจตาม `resolveDelivery` → 422 `{ field: 'delivery.…', reason: DeliveryProblem }`
+   */
+  delivery?: DeliveryInput;
   /**
    * กองทุนที่รับบริจาค (`T-126` · SV-ADR-088) — **ไม่บังคับ** (Q-086) · ไม่ส่ง = ไม่มี (สร้าง) / คงเดิม (แก้ไข) · `null` = ล้าง ·
    * ผูกใหม่ต้องเลือกได้ (มีอยู่ · ไม่ถูกลบ · เปิดใช้งาน · โปรแกรมเปิด) ไม่งั้น 422 `DONATION_FUND_UNAVAILABLE` `{ field: 'fundId', reason }` ·

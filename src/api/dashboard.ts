@@ -280,6 +280,24 @@ export interface DashboardDonationsSection {
   /** ชิ้นรวม (ทุกสถานะยกเว้นปฏิเสธ) ในช่วง · `interestPendingQty` = ส่วนที่รอการยืนยัน */
   interestQty: number;
   interestPendingQty: number;
+  /**
+   * วิธีรับของที่ระลึก (`T-292` · SV-ADR-194) — รายการที่มีของในช่วง ทุกสถานะยกเว้นปฏิเสธ · เพิ่มทีหลัง: API รุ่นก่อนได้ `undefined` → ไม่แสดงการ์ด
+   */
+  delivery?: DashboardDeliverySplit;
+}
+
+/** จำนวนรายการของวิธีรับหนึ่ง — `qty` = ชิ้นของที่ระลึกรวม · `pendingCount` = ส่วนที่รอการยืนยัน */
+export interface DashboardDeliveryCount {
+  count: number;
+  qty: number;
+  pendingCount: number;
+}
+
+/** สรุปจัดส่ง/รับเอง + รับเองแยกสถานที่ (≤ `DASHBOARD_TOP_LIMIT` · `locationId = null` = ไม่ระบุสถานที่) */
+export interface DashboardDeliverySplit {
+  shipping: DashboardDeliveryCount;
+  pickup: DashboardDeliveryCount;
+  pickupLocations: { locationId: string | null; name: string | null; count: number }[];
 }
 
 // ── กองทุน/แคมเปญ (`T-144` · SV-ADR-099 · สิทธิ์ `donations`) ─────────────────────────────

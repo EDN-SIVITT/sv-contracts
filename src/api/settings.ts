@@ -167,6 +167,16 @@ export const SettingKey = {
    * แผนที่ชนิด → key = `REF_NO_COLOR_KEYS` (`./ref-no-colors.ts`) · ค่าเริ่มต้น `REF_NO_COLOR_DEFAULTS` · อ่านผ่าน `GET /orders/ref-no-colors` / `GET /donations/ref-no-colors`
    */
   ORDER_NO_COLOR: 'order.noColor',
+  /**
+   * การรับของที่ระลึก (`T-291` · SV-ADR-194 · `0072` · หน้า ตั้งค่า → การรับของที่ระลึก) — parser กลาง `./delivery.ts` (`pickupConfigOf`) ·
+   * เปิดให้เลือก "เข้ามารับเอง" (BOOLEAN · ค่าเริ่มต้น `true`) · แสดงช่องช่วงเวลา (BOOLEAN · `true`) · ข้อความแจ้งผู้บริจาค (≤ 1000 · หลายบรรทัด · ว่าง = ไม่แสดง) ·
+   * สถานที่ (JSON `PickupLocation[]` ≤ 20 · `validatePickupLocations`) · ช่วงเวลา (JSON `string[]` ≤ 30 · `validatePickupTimeSlots`)
+   */
+  ORDER_PICKUP_ENABLED: 'order.pickupEnabled',
+  ORDER_PICKUP_TIME_SLOT_ENABLED: 'order.pickupTimeSlotEnabled',
+  ORDER_PICKUP_NOTICE: 'order.pickupNotice',
+  ORDER_PICKUP_LOCATIONS: 'order.pickupLocations',
+  ORDER_PICKUP_TIME_SLOTS: 'order.pickupTimeSlots',
   /** คำนำหน้าเลขที่รายการบริจาค 0–10 ตัว (ว่างได้) — `REQ-SET-046` · ค่าเริ่มต้น `DON` */
   DONATION_NO_PREFIX: 'donation.noPrefix',
   /** จำนวนหลักขั้นต่ำของเลขลำดับรายการบริจาค 1–12 — `REQ-SET-047` · ค่าเริ่มต้น 6 (`DON000001`) · เลขที่ออกแล้วไม่เปลี่ยน */
@@ -396,6 +406,8 @@ export const SETTING_STRING_RULES: Readonly<Record<string, SettingStringRule>> =
   [SettingKey.SOUVENIR_CODE_PREFIX]: { required: false, maxChars: 10, pattern: /^[A-Za-z0-9_-]*$/ },
   [SettingKey.ORDER_NO_PREFIX]: { required: false, maxChars: 10, pattern: /^[A-Za-z0-9_-]*$/ },
   [SettingKey.DONATION_NO_PREFIX]: { required: false, maxChars: 10, pattern: /^[A-Za-z0-9_-]*$/ },
+  // SV-ADR-194 — ข้อความแจ้งผู้บริจาคเรื่องการเข้ามารับเอง (ว่าง = ไม่แสดงประกาศ) · เท่า `PICKUP_NOTICE_MAX_LENGTH`
+  [SettingKey.ORDER_PICKUP_NOTICE]: { required: false, maxChars: 1000, multiline: true },
   // SV-ADR-137 — รหัสกองทุนต้องผ่าน `FUNDRAISING_CODE_PATTERN` (ขึ้นต้นด้วยตัวอักษร/ตัวเลข) → คำนำหน้าห้ามขึ้นต้นด้วย - หรือ _ · ว่างได้ (รหัส = เลขล้วน)
   [SettingKey.FUNDRAISING_FUND_CODE_PREFIX]: { required: false, maxChars: 10, pattern: /^(?:[A-Za-z0-9][A-Za-z0-9_-]*)?$/ },
   // บรรทัดผู้ส่งบนใบแปะหน้า (SV-ADR-051) — ว่างได้ทุกช่อง (ชื่อว่าง = ใช้ชื่อระบบ) · บรรทัดเดียว (ดวงเล็ก พิมพ์ที่อยู่ผู้ส่งต่อกันบรรทัดเดียว)

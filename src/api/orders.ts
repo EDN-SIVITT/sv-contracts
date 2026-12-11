@@ -1,3 +1,4 @@
+import type { DeliveryMethod, DeliveryView } from './delivery';
 import type { DonationStatus, PaymentSlipFileView } from './donations';
 import type { DonorAddressFormat, DonorAddressView, DonorStatus } from './donors';
 import type { OrderRatingView } from './liff-donor';
@@ -334,7 +335,23 @@ export interface OrderItemView {
   imageVersion: string | null;
 }
 
-/** query ของ `GET /orders` — `q` ค้นเลขที่ · ชื่อผู้รับ · เบอร์ · เลขพัสดุ · รหัส/ชื่อผู้บริจาค · เรียง `created_at DESC` */
+/**
+ * ลำดับของ `GET /orders` (`?sort=` · `T-287`) — ไม่ส่ง = `created_desc` = `created_at DESC, id DESC` (เดิม) · ค่าอื่น = 400 ·
+ * `created_asc` = `created_at ASC, id ASC` · `donor_name_*` = ชื่อผู้บริจาคของออเดอร์ (`donors.full_name`) ตามพจนานุกรมไทย
+ * (ชื่อว่าง = ท้ายสุดทั้ง 2 ทิศ · ค่าเท่ากัน `created_at DESC, id DESC`)
+ */
+export const OrderSort = {
+  CREATED_DESC: 'created_desc',
+  CREATED_ASC: 'created_asc',
+  DONOR_NAME_ASC: 'donor_name_asc',
+  DONOR_NAME_DESC: 'donor_name_desc',
+} as const;
+export type OrderSort = (typeof OrderSort)[keyof typeof OrderSort];
+/** ลำดับตัวเลือกใน dropdown "เรียงตาม" (ตัวแรก = ค่าเริ่มต้น) */
+export const ORDER_SORTS = Object.values(OrderSort) as readonly OrderSort[];
+export const ORDER_SORT_DEFAULT: OrderSort = OrderSort.CREATED_DESC;
+
+/** query ของ `GET /orders` — `q` ค้นเลขที่ · ชื่อผู้รับ · เบอร์ · เลขพัสดุ · รหัส/ชื่อผู้บริจาค · เรียงตาม `sort` (ไม่ส่ง = `created_at DESC, id DESC`) */
 export interface OrderListQuery {
   q?: string;
   /** แท็บสถานะ (`?status=`) — กรองแถวเท่านั้น ไม่มีผลกับ `statusCounts` */
@@ -346,6 +363,8 @@ export interface OrderListQuery {
   source?: OrderSourceFilter;
   /** ลิงก์จากหน้าผู้บริจาค (`/orders?donorId=`) */
   donorId?: string;
+  /** ลำดับ (`T-287`) — `OrderSort` · ไม่ส่ง = `ORDER_SORT_DEFAULT` */
+  sort?: OrderSort;
   page?: number;
   perPage?: number;
 }
@@ -371,6 +390,8 @@ export interface OrderListItemView {
   recipientName: string;
   /** ตัวเลขล้วนขึ้นต้น 0 — แสดงด้วย `formatThaiPhone()` */
   recipientPhone: string | null;
+  /** วิธีรับของที่ระลึก (คัดลอกจากรายการบริจาค · `T-288` · SV-ADR-194) — ออเดอร์ก่อน `0072`/สร้างเอง = `SHIPPING` */
+  deliveryMethod: DeliveryMethod;
   /** cache บนออเดอร์ — `2 รายการ · 5 ชิ้น` */
   itemCount: number;
   totalQty: number;
@@ -454,6 +475,8 @@ export interface OrderView extends Omit<OrderListItemView, 'awaitingStock' | 'it
   recipientAddressFormat: DonorAddressFormat | null;
   /** แบบฟอร์มที่บันทึกไว้ — มีค่าเฉพาะ `STRUCTURED` ที่กรอกแล้ว · `STRUCTURED` + `null` = ไม่มีที่อยู่ · `TEXT` = `null` เสมอ */
   recipientStructuredAddress: OrderRecipientStructuredAddressView | null;
+  /** วิธีรับของที่ระลึก + ข้อมูลรับเอง (snapshot · `T-288`) */
+  delivery: DeliveryView;
   note: string | null;
   cancelReason: string | null;
   items: OrderItemView[];
@@ -509,9 +532,19 @@ export interface OrderLabelView {
   status: OrderStatus;
   createdAt: string;
   recipient: OrderLabelRecipient;
+  /**
+   * ออเดอร์ "เข้ามารับเอง" (`T-288` · SV-ADR-194) — ดวงแสดงข้อมูลรับเองแทนที่อยู่ · `null`/ไม่มี = จัดส่ง (ที่อยู่ตามเดิม)
+   */
+  pickup?: OrderLabelPickup | null;
   items: OrderLabelItem[];
   itemCount: number;
   totalQty: number;
+}
+
+/** ข้อมูลรับเองบนดวงใบแปะหน้า (snapshot ของออเดอร์) */
+export interface OrderLabelPickup {
+  locationName: string | null;
+  timeSlot: string | null;
 }
 
 /** ออเดอร์ที่ถูกข้ามตอนพิมพ์ — `CANCELLED` / `COMPLETED` (มีค่าครบ · SV-ADR-149) · ไม่พบ/ถูกลบ = `orderNo`/`status` เป็น `null` (หน้าพิมพ์แสดง `#id`) */

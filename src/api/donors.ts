@@ -201,14 +201,22 @@ export interface DonorAddressView {
 }
 
 /**
- * ลำดับของ `GET /donors` (`?sort=`) — ไม่ส่ง = `created_at DESC, id DESC` (เดิม) · `last_donation_*` = วันที่บริจาคล่าสุด
- * (ยังไม่เคยบริจาค = ท้ายสุดเสมอทั้ง 2 ทิศ · ค่าเท่ากันเรียง `created_at DESC, id DESC` ต่อ · `SV-CR-017` §4 · `T-182`)
+ * ลำดับของ `GET /donors` (`?sort=`) — ไม่ส่ง = `created_desc` = `created_at DESC, id DESC` (เดิม) · ค่าอื่น = 400 ·
+ * `created_asc` = `created_at ASC, id ASC` (`T-286`) · `name_*` = ชื่อ-นามสกุลตามพจนานุกรมไทย (`T-286` · ยังไม่กรอกชื่อ = ท้ายสุดทั้ง 2 ทิศ) ·
+ * `last_donation_*` = วันที่บริจาคล่าสุด (ยังไม่เคยบริจาค = ท้ายสุดเสมอทั้ง 2 ทิศ · `SV-CR-017` §4 · `T-182`) — ค่าเท่ากันเรียง `created_at DESC, id DESC` ต่อ
  */
 export const DonorSort = {
-  LAST_DONATION_ASC: 'last_donation_asc',
+  CREATED_DESC: 'created_desc',
+  CREATED_ASC: 'created_asc',
   LAST_DONATION_DESC: 'last_donation_desc',
+  LAST_DONATION_ASC: 'last_donation_asc',
+  NAME_ASC: 'name_asc',
+  NAME_DESC: 'name_desc',
 } as const;
 export type DonorSort = (typeof DonorSort)[keyof typeof DonorSort];
+/** ลำดับตัวเลือกใน dropdown "เรียงตาม" (ตัวแรก = ค่าเริ่มต้น · `T-286`) */
+export const DONOR_SORTS = Object.values(DonorSort) as readonly DonorSort[];
+export const DONOR_SORT_DEFAULT: DonorSort = DonorSort.CREATED_DESC;
 
 /** เพดานของตัวกรอง `inactiveDaysMin` / `inactiveDaysMax` (จำนวนวัน · ~100 ปี) — เกิน = 400 */
 export const DONOR_INACTIVE_DAYS_MAX = 36_500;

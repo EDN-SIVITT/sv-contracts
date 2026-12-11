@@ -1,3 +1,4 @@
+import type { DeliveryInput, DeliveryView, PickupConfig } from './delivery';
 import type { DonationEvidenceKind, DonationSource, DonationStatus, SlipFileKind } from './donations';
 import type { SouvenirEligibilityMode } from './fundraising-souvenirs';
 import type { OrderStatus } from './orders';
@@ -97,6 +98,11 @@ export interface LiffDonateOptionsView {
   programEnabled: boolean;
   today: string;
   funds: LiffFundOption[];
+  /**
+   * ตัวเลือก "เข้ามารับเอง" ของขั้นที่อยู่ (`T-290` · SV-ADR-194) — `enabled = false` = ไม่มีตัวเลือก (จัดส่งอย่างเดียวแบบเดิม) ·
+   * ไม่มีค่า = API ก่อน `T-290` (ถือว่าปิด)
+   */
+  pickup?: PickupConfig;
 }
 
 /** query ของ `GET …/donate/souvenirs` — `date` = วันโอน (กฎมีผลตามวันนั้น · ไม่ส่ง = วันนี้) */
@@ -144,6 +150,8 @@ export interface LiffDonationReportInput {
   campaignId: string | null;
   items: { souvenirId: string; qty: number }[];
   note?: string | null;
+  /** วิธีรับของที่ระลึก (`T-290`) — ไม่ส่ง = จัดส่ง (ต้องมีที่อยู่ เมื่อมีของ) · `PICKUP` = ไม่ต้องมีที่อยู่ */
+  delivery?: DeliveryInput;
 }
 
 // ── ③ แคตตาล็อกของที่ระลึก (`GET …/souvenirs` · `GET …/souvenirs/:id`) ──────────────────────────────
@@ -287,6 +295,10 @@ export interface LiffDonationDetailView extends LiffDonationListItem {
   additionalInfo: string | null;
   items: LiffOrderItemView[];
   recipient: LiffRecipientView | null;
+  /** วิธีรับของที่ระลึก (`T-290`) — `PICKUP` = แสดงข้อมูลรับเองแทนที่อยู่ */
+  delivery: DeliveryView;
+  /** ข้อความแจ้งผู้มารับเอง (ตั้งค่า `order.pickupNotice`) — เฉพาะ `PICKUP` ที่ตั้งข้อความไว้ · อื่น = `null` */
+  pickupNotice: string | null;
   /** การจัดส่งที่ออกจากรายการนี้ (ไม่รวมที่ลบ) เรียงชุด → ใบที่ */
   orders: LiffOrderListItem[];
 }
@@ -335,6 +347,10 @@ export interface LiffOrderListItem {
 
 export interface LiffOrderDetailView extends LiffOrderListItem {
   recipient: LiffRecipientView;
+  /** วิธีรับของที่ระลึก (`T-290`) */
+  delivery: DeliveryView;
+  /** ข้อความแจ้งผู้มารับเอง — เฉพาะ `PICKUP` ที่ตั้งข้อความไว้ · อื่น = `null` */
+  pickupNotice: string | null;
   /** ใบอื่นในชุดแยกส่งเดียวกัน (ไม่รวมใบนี้ · ไม่รวมที่ลบ) */
   siblings: { id: string; orderNo: string; status: OrderStatus; splitNo: number | null }[];
 }

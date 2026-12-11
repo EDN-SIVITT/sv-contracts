@@ -26,6 +26,7 @@ export * from './api/orders';
 export * from './api/order-label-layout';
 export * from './api/bulk-status';
 export * from './api/shipping-carriers';
+export * from './api/delivery';
 export * from './api/money';
 export * from './api/donations';
 export * from './api/donation-import';
