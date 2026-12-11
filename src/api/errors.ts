@@ -339,6 +339,9 @@ export const ErrorCode = {
   LIFF_COLOR_THEME_LOCKED: 'LIFF_COLOR_THEME_LOCKED',
   /** จำนวนธีมเต็ม `LIFF_COLOR_THEMES_MAX` — 422 `details { max }` */
   LIFF_COLOR_THEMES_LIMIT: 'LIFF_COLOR_THEMES_LIMIT',
+  // ── Dashboard ช่วงเวลาที่มีการส่งรายการบริจาค (`T-283` · SV-ADR-192) ──
+  /** คำสั่ง SQL เกิน `DASHBOARD_ACTIVITY_TIMEOUT_SECONDS` (ข้อมูลในช่วงมาก/ยังไม่รัน index `0071`) — 503 `details { seconds }` · เลือกช่วงสั้นลงแล้วลองใหม่ */
+  DASHBOARD_ACTIVITY_TIMEOUT: 'DASHBOARD_ACTIVITY_TIMEOUT',
   /** ใช้กับ validation error ทั่วไปที่ไม่มี code เฉพาะ */
   VALIDATION_FAILED: 'VALIDATION_FAILED',
   NOT_FOUND: 'NOT_FOUND',

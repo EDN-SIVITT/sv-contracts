@@ -45,5 +45,6 @@ export * from './api/sms';
 export * from './api/session';
 export * from './api/history';
 export * from './api/dashboard';
+export * from './api/dashboard-activity';
 export * from './api/dates';
 export * from './api/reports';
