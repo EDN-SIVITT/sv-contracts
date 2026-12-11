@@ -251,6 +251,15 @@ export interface DashboardTopSouvenir {
   qty: number;
 }
 
+/**
+ * ของที่ระลึกที่ได้รับความสนใจ (`T-281` · SV-ADR-191) — จากรายการบริจาค**ทุกสถานะยกเว้น `REJECTED`** (ไม่ถูกลบ) ตาม `donation_date` ในช่วง
+ * เห็นความต้องการตั้งแต่คำขอเข้ามา ไม่ต้องรอเจ้าหน้าที่ยืนยัน · `qty` = ทั้งหมด · `pendingQty` = ส่วนที่ยังรอการยืนยัน (`PENDING`) ·
+ * ส่วนที่เหลือ (`qty - pendingQty`) = ยืนยันแล้ว/ออกออเดอร์แล้ว (ชุดเดียวกับ `topSouvenirs`)
+ */
+export interface DashboardInterestSouvenir extends DashboardTopSouvenir {
+  pendingQty: number;
+}
+
 export interface DashboardDonationsSection {
   revenue: DashboardRevenueView;
   /** ทุกสถานะของ `DonationStatus` เสมอ (ตามลำดับ key) — รายการในช่วงตาม `donationDate` */
@@ -263,6 +272,14 @@ export interface DashboardDonationsSection {
   topSouvenirs: DashboardTopSouvenir[];
   /** ชิ้นของที่ระลึกรวมของรายการที่นับรายรับในช่วง */
   souvenirQty: number;
+  /**
+   * ของที่ระลึกที่ได้รับความสนใจ ≤ `DASHBOARD_TOP_LIMIT` (`T-281`) — ทุกสถานะยกเว้นปฏิเสธ · เรียงชิ้นมาก → id
+   * เพิ่มทีหลัง: หน้าเว็บที่คุยกับ API รุ่นก่อน `T-281` ได้ `undefined` → ไม่แสดงการ์ด (ไม่พัง)
+   */
+  interestSouvenirs: DashboardInterestSouvenir[];
+  /** ชิ้นรวม (ทุกสถานะยกเว้นปฏิเสธ) ในช่วง · `interestPendingQty` = ส่วนที่รอการยืนยัน */
+  interestQty: number;
+  interestPendingQty: number;
 }
 
 // ── กองทุน/แคมเปญ (`T-144` · SV-ADR-099 · สิทธิ์ `donations`) ─────────────────────────────
