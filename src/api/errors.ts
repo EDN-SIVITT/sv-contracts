@@ -149,13 +149,21 @@ export const ErrorCode = {
   SOUVENIR_UNIT_IN_USE: 'SOUVENIR_UNIT_IN_USE',
   /** สต็อกไม่พอ — ปรับยอด lot ติดลบ หรือยืนยันออเดอร์แล้ว lot รวมไม่พอ (rollback ทั้ง transaction) — 422 `details { souvenirId, code, name, requested, available }` */
   STOCK_INSUFFICIENT: 'STOCK_INSUFFICIENT',
-  /** เปลี่ยนสถานะออเดอร์ไม่ตรง `ORDER_STATUS_TRANSITIONS` (ไปสถานะเดิม · ออกจาก `COMPLETED` · เข้า `COMPLETED` จากที่ไม่ใช่ SHIPPED/RECEIVED) · ยกเลิกจากรายการบริจาคเมื่อออเดอร์ไม่อยู่ใน `ORDER_OPEN_STATUSES` — 409 `details { from, to }` */
+  /**
+   * เปลี่ยนสถานะออเดอร์ไม่ผ่าน `canTransition(from, to, method)` (ไปสถานะเดิม · ออกจาก `COMPLETED` · ปลายทางนอกสายของวิธีรับ · เข้า `COMPLETED` จากสถานะที่ไม่อนุญาต · SV-ADR-197)
+   * — 409 `details { from, to, method }` · ยกเลิกจากรายการบริจาคเมื่อออเดอร์ไม่อยู่ใน `ORDER_OPEN_STATUSES` · ผู้บริจาคกด "ได้รับแล้ว" ที่ไม่ใช่ `SHIPPED` — 409 `details { from, to }`
+   */
   ORDER_STATUS_INVALID: 'ORDER_STATUS_INVALID',
   /**
    * แก้/ลบออเดอร์ในสถานะที่ไม่อนุญาต (SV-ADR-074) — ส่งช่องของส่วนที่ล็อก (`ORDER_EDITABLE_SECTIONS`) → 409 `details { status, section }` ·
    * สถานะที่ไม่มีส่วนแก้ได้ (SHIPPED/RECEIVED/COMPLETED/CANCELLED) · ลบที่ไม่ใช่ DRAFT → 409 `details { status }`
    */
   ORDER_NOT_EDITABLE: 'ORDER_NOT_EDITABLE',
+  /**
+   * เปลี่ยนวิธีรับของออเดอร์ในสถานะที่ไม่มีในสายของทั้ง 2 วิธี/แก้ผู้รับไม่ได้แล้ว (`canChangeOrderDeliveryMethod` = `DRAFT` `CONFIRMED` เท่านั้น · `T-298` · SV-ADR-197) —
+   * 409 `details { status, method }` (`method` = วิธีรับปัจจุบันของออเดอร์) · ย้อนเป็นยืนยันก่อนแล้วจึงเปลี่ยน
+   */
+  ORDER_DELIVERY_METHOD_LOCKED: 'ORDER_DELIVERY_METHOD_LOCKED',
   /**
    * ย้อนออเดอร์ที่ออกจากรายการบริจาคออกจาก `CANCELLED` ไม่ได้ — รายการบริจาคต้นทางถูกลบ · มีออเดอร์ active ของชุดอื่น · หรือสถานะไม่รองรับ (SV-ADR-074 · SV-ADR-077) —
    * 409 `details { donationId, donationNo, status, orderId, orderNos, deleted }` (สถานะ/ออเดอร์ active ของรายการบริจาค ณ ตอนนี้ · `orderId` = ใบแรก หรือ `null`)
@@ -342,6 +350,12 @@ export const ErrorCode = {
   // ── Dashboard ช่วงเวลาที่มีการส่งรายการบริจาค (`T-283` · SV-ADR-192) ──
   /** คำสั่ง SQL เกิน `DASHBOARD_ACTIVITY_TIMEOUT_SECONDS` (ข้อมูลในช่วงมาก/ยังไม่รัน index `0071`) — 503 `details { seconds }` · เลือกช่วงสั้นลงแล้วลองใหม่ */
   DASHBOARD_ACTIVITY_TIMEOUT: 'DASHBOARD_ACTIVITY_TIMEOUT',
+  // ── โหมดไล่ดูทีละรายการ (`T-301` `T-302` · SV-ADR-198) ──
+  /** คำสั่งหาตำแหน่ง/ก่อน-ถัดไปเกิน `LIST_NAV_TIMEOUT_SECONDS` (ข้อมูลตามตัวกรองมาก) — 503 `details { seconds }` · ลองใหม่/กรองให้แคบลง */
+  LIST_NAV_TIMEOUT: 'LIST_NAV_TIMEOUT',
+  // ── Dashboard ความเร็วในการตอบสนองผู้บริจาค (`T-303` · SV-ADR-199) ──
+  /** คำสั่ง SQL เกิน `DASHBOARD_SERVICE_TIMES_TIMEOUT_SECONDS` (ข้อมูลในช่วงมาก) — 503 `details { seconds }` · เลือกช่วงสั้นลงแล้วลองใหม่ */
+  DASHBOARD_SERVICE_TIMES_TIMEOUT: 'DASHBOARD_SERVICE_TIMES_TIMEOUT',
   /** ใช้กับ validation error ทั่วไปที่ไม่มี code เฉพาะ */
   VALIDATION_FAILED: 'VALIDATION_FAILED',
   NOT_FOUND: 'NOT_FOUND',

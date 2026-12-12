@@ -52,7 +52,7 @@ export const DASHBOARD_DEFAULT_PRESET = DashboardRangePreset.THIS_MONTH;
  * สถานะออเดอร์ที่ "ควรพิมพ์ใบแปะหน้าแล้ว" — `orders.labelsPending` นับเฉพาะสถานะเหล่านี้ที่ `labelPrintedAt = null`
  * ลิงก์ให้เลขตรง: `/orders?printed=NO&status=<สถานะ>` (แท็บของหน้า list นับตามตัวกรอง `printed` เดียวกัน)
  */
-export const DASHBOARD_LABEL_PENDING_STATUSES: readonly OrderStatus[] = [OrderStatus.CONFIRMED, OrderStatus.PREPARING];
+export const DASHBOARD_LABEL_PENDING_STATUSES: readonly OrderStatus[] = [OrderStatus.CONFIRMED, OrderStatus.PREPARING, OrderStatus.AWAITING_PICKUP];
 
 // ── วันที่แบบ YYYY-MM-DD ล้วน ───────────────────────────────────────────────────────────────
 
@@ -387,12 +387,12 @@ export interface DashboardOrderStatusRow {
 export interface DashboardOrdersSection {
   /** ทุกสถานะของ `OrderStatus` เสมอ — ทั้งหมดตอนนี้ (ไม่นับที่ลบ) = ตัวเลขแท็บของ `/orders` */
   byStatus: DashboardOrderStatusRow[];
-  /** ออเดอร์ที่ `shippedAt` / `receivedAt` อยู่ในช่วง (วันไทย) และไม่ถูกยกเลิก */
+  /** ออเดอร์ที่ส่งถึงมือ (จัดส่ง `shippedAt` · รับเอง `receivedAt` · SV-ADR-197) / `receivedAt` อยู่ในช่วง (วันไทย) และไม่ถูกยกเลิก */
   shipped: { count: number; prevCount: number };
   received: { count: number; prevCount: number };
   /** ยังไม่พิมพ์ใบแปะหน้า ในสถานะ `DASHBOARD_LABEL_PENDING_STATUSES` — `byStatus` ครบทุกสถานะในรายการนั้น */
   labelsPending: { count: number; byStatus: DashboardOrderStatusRow[] };
-  /** ชั่วโมงเฉลี่ย `confirmedAt` → `shippedAt` ของที่ส่งในช่วง (ทศนิยม 1 ตำแหน่ง) · ไม่มี = `null` */
+  /** ชั่วโมงเฉลี่ย `confirmedAt` → `shippedAt` ของที่ส่งในช่วง — เฉพาะจัดส่ง (ทศนิยม 1 ตำแหน่ง) · ไม่มี = `null` */
   avgLeadTimeHours: number | null;
   /** ออเดอร์ร่างรอของเข้า (ไม่ลบ · SV-ADR-098) = `meta.total` ของ `/orders?status=DRAFT&stock=SHORT` */
   awaitingStock: { count: number };

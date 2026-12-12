@@ -182,7 +182,7 @@ export interface CampaignAllocationView {
   allocated: number;
   /** = `usedPending` + `usedShipped` (ตัดสต็อกไปแล้วจริง) */
   used: number;
-  /** ออเดอร์ `CONFIRMED` + `PREPARING` (รอจัดส่ง) */
+  /** ออเดอร์ `CONFIRMED` + `PREPARING` + `AWAITING_PICKUP` (รอจัดส่ง/รอเข้ามารับ · SV-ADR-197) */
   usedPending: number;
   /** ออเดอร์ `SHIPPED` + `RECEIVED` + `COMPLETED` (จัดส่งแล้ว · SV-ADR-149) */
   usedShipped: number;

@@ -1,4 +1,4 @@
-import type { DeliveryMethod, DeliveryView } from './delivery';
+import type { DeliveryInput, DeliveryMethod, DeliveryView } from './delivery';
 import type { DonationStatus, PaymentSlipFileView } from './donations';
 import type { DonorAddressFormat, DonorAddressView, DonorStatus } from './donors';
 import type { OrderRatingView } from './liff-donor';
@@ -16,7 +16,8 @@ import type { SouvenirStatus } from './souvenirs';
 
 /**
  * สถานะออเดอร์ (SV-ADR-074 · `T-110` — แทนตารางสถานะของ SV-ADR-050) — ลำดับ key = ลำดับงานซ้าย→ขวา (แท็บ/ตัวกรอง/timeline ใช้ลำดับนี้)
- * `DRAFT` รอยืนยัน (ค่าใน DB คงชื่อเดิม) · `CONFIRMED` ยืนยัน (ตัดสต็อกแล้ว) · `PREPARING` เตรียมจัดส่ง · `SHIPPED` จัดส่งแล้ว · `RECEIVED` รับสินค้าแล้ว ·
+ * `DRAFT` รอยืนยัน (ค่าใน DB คงชื่อเดิม) · `CONFIRMED` ยืนยัน (ตัดสต็อกแล้ว) · `PREPARING` เตรียมจัดส่ง · `SHIPPED` จัดส่งแล้ว ·
+ * `AWAITING_PICKUP` รอเข้ามารับ (เฉพาะรับเอง · SV-ADR-197 · `T-297`) · `RECEIVED` รับสินค้าแล้ว ·
  * `COMPLETED` เสร็จสิ้น (สถานะสุดท้ายถาวร · ล็อกทุกทางเขียน · SV-ADR-149 · `T-202`) · `CANCELLED` ยกเลิก (คืนสต็อกถ้าถืออยู่)
  */
 export const OrderStatus = {
@@ -24,6 +25,7 @@ export const OrderStatus = {
   CONFIRMED: 'CONFIRMED',
   PREPARING: 'PREPARING',
   SHIPPED: 'SHIPPED',
+  AWAITING_PICKUP: 'AWAITING_PICKUP',
   RECEIVED: 'RECEIVED',
   COMPLETED: 'COMPLETED',
   CANCELLED: 'CANCELLED',
@@ -31,9 +33,10 @@ export const OrderStatus = {
 export type OrderStatus = (typeof OrderStatus)[keyof typeof OrderStatus];
 
 /**
- * สายงานปกติ (ไม่รวม `CANCELLED`) เรียงขั้น — เข้าสถานะ X = ตั้งเวลาของ X · ล้างเวลาของขั้น**หลัง** X (ย้อนสถานะ) · ปุ่มหลักหน้า view = ขั้นถัดไปในสายนี้
- * เวลาต่อขั้น: `DRAFT` = `createdAt` · `CONFIRMED` `confirmedAt` · `PREPARING` `preparingAt` · `SHIPPED` `shippedAt` · `RECEIVED` `receivedAt` · `COMPLETED` `completedAt`
- * (`SHIPPED → COMPLETED` ข้ามรับสินค้า = `receivedAt` คง `null` · `RECEIVED → COMPLETED` = `receivedAt` คงเดิม)
+ * สายงานของ**การจัดส่ง** (ไม่รวม `CANCELLED`) เรียงขั้น — เข้าสถานะ X = ตั้งเวลาของ X · ล้างเวลาของขั้น**หลัง** X ในสายของวิธีรับนั้น (ย้อนสถานะ) ·
+ * ปุ่มหลักหน้า view = ขั้นถัดไปในสาย (`nextOrderStatus`) · สายของรับเอง = `orderStatusFlow('PICKUP')` (SV-ADR-197)
+ * เวลาต่อขั้น: `DRAFT` = `createdAt` · `CONFIRMED` `confirmedAt` · `PREPARING` `preparingAt` · `SHIPPED` `shippedAt` · `AWAITING_PICKUP` `awaitingPickupAt` ·
+ * `RECEIVED` `receivedAt` · `COMPLETED` `completedAt` (`SHIPPED → COMPLETED` ข้ามรับสินค้า = `receivedAt` คง `null` · `RECEIVED → COMPLETED` = `receivedAt` คงเดิม)
  */
 export const ORDER_STATUS_FLOW: readonly OrderStatus[] = [
   OrderStatus.DRAFT,
@@ -44,35 +47,69 @@ export const ORDER_STATUS_FLOW: readonly OrderStatus[] = [
   OrderStatus.COMPLETED,
 ];
 
-/** ขั้นถัดไปของสายงาน — `nextOrderStatus('CONFIRMED')` → `'PREPARING'` · `nextOrderStatus('RECEIVED')` → `'COMPLETED'` · `COMPLETED`/`CANCELLED` → `null` */
-export function nextOrderStatus(status: OrderStatus): OrderStatus | null {
-  const index = ORDER_STATUS_FLOW.indexOf(status);
-  return index < 0 || index === ORDER_STATUS_FLOW.length - 1 ? null : ORDER_STATUS_FLOW[index + 1];
-}
+/** สายของ**รับเอง** (SV-ADR-197) — ไม่มี `PREPARING`/`SHIPPED` · ไม่มีปุ่มผู้บริจาคกด "ได้รับแล้ว" (เจ้าหน้าที่บันทึก `RECEIVED` ตอนมอบ) */
+const ORDER_PICKUP_STATUS_FLOW: readonly OrderStatus[] = [
+  OrderStatus.DRAFT,
+  OrderStatus.CONFIRMED,
+  OrderStatus.AWAITING_PICKUP,
+  OrderStatus.RECEIVED,
+  OrderStatus.COMPLETED,
+];
 
-/**
- * ตารางเปลี่ยนสถานะ (SV-ADR-074) — **API ตรวจ** (ไม่ตรง → 409 `ORDER_STATUS_INVALID` details `{ from, to }`) และ **ปุ่มหน้าเว็บเลือก** จากตัวเดียวกัน
- * ฐาน SV-BASE = ไปสถานะอื่นได้ทุกตัว (ข้ามขั้น/ย้อนได้ · ยกเลิกจากสถานะใดก็ได้ · ย้อนจากยกเลิกได้) ยกเว้นตัวเอง — ระบบลูกจำกัดเองได้ที่ตารางนี้ตารางเดียว
- * e-Donation จำกัด (SV-ADR-149 · `T-202`): `COMPLETED` เข้าได้จาก `SHIPPED`/`RECEIVED` เท่านั้น · `COMPLETED → []` (ไม่มีย้อน/ยกเลิก) · คู่อื่นเหมือนฐาน
- */
-const ALL_ORDER_STATUSES: readonly OrderStatus[] = Object.values(OrderStatus);
-/** สถานะที่ไป `COMPLETED` ได้ (SV-ADR-149) */
-const ORDER_COMPLETABLE_FROM: readonly OrderStatus[] = [OrderStatus.SHIPPED, OrderStatus.RECEIVED];
-const otherOrderStatuses = (self: OrderStatus): readonly OrderStatus[] =>
-  ALL_ORDER_STATUSES.filter((status) => status !== self && (status !== OrderStatus.COMPLETED || ORDER_COMPLETABLE_FROM.includes(self)));
-export const ORDER_STATUS_TRANSITIONS: Readonly<Record<OrderStatus, readonly OrderStatus[]>> = {
-  DRAFT: otherOrderStatuses(OrderStatus.DRAFT),
-  CONFIRMED: otherOrderStatuses(OrderStatus.CONFIRMED),
-  PREPARING: otherOrderStatuses(OrderStatus.PREPARING),
-  SHIPPED: otherOrderStatuses(OrderStatus.SHIPPED),
-  RECEIVED: otherOrderStatuses(OrderStatus.RECEIVED),
-  COMPLETED: [],
-  CANCELLED: otherOrderStatuses(OrderStatus.CANCELLED),
+const ORDER_STATUS_FLOWS: Readonly<Record<DeliveryMethod, readonly OrderStatus[]>> = {
+  SHIPPING: ORDER_STATUS_FLOW,
+  PICKUP: ORDER_PICKUP_STATUS_FLOW,
 };
 
-/** `canTransition('DRAFT', 'DRAFT')` → `false` (ตัวเอง) · คู่อื่นตาม `ORDER_STATUS_TRANSITIONS` */
-export function canTransition(from: OrderStatus, to: OrderStatus): boolean {
-  return ORDER_STATUS_TRANSITIONS[from].includes(to);
+/** สายสถานะของวิธีรับ — `orderStatusFlow('PICKUP')` → `[DRAFT, CONFIRMED, AWAITING_PICKUP, RECEIVED, COMPLETED]` (timeline · ล้างเวลา · ปุ่มหลัก) */
+export function orderStatusFlow(method: DeliveryMethod): readonly OrderStatus[] {
+  return ORDER_STATUS_FLOWS[method] ?? ORDER_STATUS_FLOW;
+}
+
+/** สถานะอยู่ในสายของวิธีรับนั้น — `CANCELLED` = `false` (อยู่นอกทุกสาย แต่ไปได้เสมอ) · ออเดอร์รับเองเดิมที่ค้าง `PREPARING`/`SHIPPED` = `false` */
+export function isOrderStatusInFlow(status: OrderStatus, method: DeliveryMethod): boolean {
+  return orderStatusFlow(method).includes(status);
+}
+
+const ALL_ORDER_STATUSES: readonly OrderStatus[] = Object.values(OrderStatus);
+
+/**
+ * ขั้นถัดไปของสาย — `nextOrderStatus('CONFIRMED', 'SHIPPING')` → `'PREPARING'` · `nextOrderStatus('CONFIRMED', 'PICKUP')` → `'AWAITING_PICKUP'` ·
+ * `COMPLETED`/`CANCELLED` → `null` · ต้นทางนอกสาย (รับเองเดิมที่ค้าง `PREPARING`/`SHIPPED`) = สถานะแรกในสายที่อยู่หลังต้นทางตามลำดับ `OrderStatus` (→ `AWAITING_PICKUP`)
+ */
+export function nextOrderStatus(status: OrderStatus, method: DeliveryMethod): OrderStatus | null {
+  if (status === OrderStatus.CANCELLED) return null;
+  const flow = orderStatusFlow(method);
+  const index = flow.indexOf(status);
+  if (index >= 0) return index === flow.length - 1 ? null : flow[index + 1];
+  const rank = ALL_ORDER_STATUSES.indexOf(status);
+  return flow.find((candidate) => ALL_ORDER_STATUSES.indexOf(candidate) > rank) ?? null;
+}
+
+/** สถานะที่ไป `COMPLETED` ได้ต่อวิธีรับ (SV-ADR-149 · SV-ADR-197) — จัดส่ง `SHIPPED`/`RECEIVED` (เดิม) · รับเอง `RECEIVED` เท่านั้น */
+const ORDER_COMPLETABLE_FROM: Readonly<Record<DeliveryMethod, readonly OrderStatus[]>> = {
+  SHIPPING: [OrderStatus.SHIPPED, OrderStatus.RECEIVED],
+  PICKUP: [OrderStatus.RECEIVED],
+};
+
+/**
+ * กติกาเปลี่ยนสถานะ (SV-ADR-074 · SV-ADR-197) — **API ตรวจ** (ไม่ผ่าน → 409 `ORDER_STATUS_INVALID` details `{ from, to, method }`) และ **ปุ่ม/ตัวเลือกหน้าเว็บ** ใช้ตัวเดียวกัน
+ * ฐาน SV-BASE = ไปสถานะอื่นได้ทุกตัว (ข้ามขั้น/ย้อนได้ · ยกเลิกจากสถานะใดก็ได้ · ย้อนจากยกเลิกได้) ยกเว้นตัวเอง — ระบบลูกจำกัดเองที่ฟังก์ชันนี้ที่เดียว
+ * e-Donation: ปลายทางต้องอยู่ใน**สายของวิธีรับ**ของออเดอร์ หรือ `CANCELLED` (จัดส่งไป `AWAITING_PICKUP` / รับเองไป `PREPARING`/`SHIPPED` ไม่ได้) ·
+ * `COMPLETED` เข้าได้จาก `ORDER_COMPLETABLE_FROM` ของวิธีนั้น · `COMPLETED → ไม่มี` (ไม่มีย้อน/ยกเลิก · SV-ADR-149) ·
+ * ต้นทางนอกสาย (ออเดอร์รับเองเดิมที่ค้าง `PREPARING`/`SHIPPED`) ไปสถานะในสายของตัวเองได้ (ไม่ติดตาย)
+ * `canTransition('CONFIRMED', 'AWAITING_PICKUP', 'PICKUP')` → `true` · `canTransition('CONFIRMED', 'AWAITING_PICKUP', 'SHIPPING')` → `false`
+ */
+export function canTransition(from: OrderStatus, to: OrderStatus, method: DeliveryMethod): boolean {
+  if (from === to || from === OrderStatus.COMPLETED) return false;
+  if (to === OrderStatus.CANCELLED) return true;
+  if (!isOrderStatusInFlow(to, method)) return false;
+  return to !== OrderStatus.COMPLETED || (ORDER_COMPLETABLE_FROM[method] ?? []).includes(from);
+}
+
+/** ปลายทางที่ไปได้ทั้งหมดจาก `from` ของวิธีรับนั้น (เรียงตาม `OrderStatus`) — `orderTransitionsFor('COMPLETED', m)` → `[]` */
+export function orderTransitionsFor(from: OrderStatus, method: DeliveryMethod): readonly OrderStatus[] {
+  return ALL_ORDER_STATUSES.filter((to) => canTransition(from, to, method));
 }
 
 /**
@@ -83,21 +120,27 @@ export const ORDER_STOCK_HELD_STATUSES: readonly OrderStatus[] = [
   OrderStatus.CONFIRMED,
   OrderStatus.PREPARING,
   OrderStatus.SHIPPED,
+  OrderStatus.AWAITING_PICKUP,
   OrderStatus.RECEIVED,
   OrderStatus.COMPLETED,
 ];
 
 /** สถานะที่นับว่า "ออเดอร์เปิดอยู่" — กันลบสินค้าที่ถูกอ้างถึง (409 `SOUVENIR_IN_USE` details `openOrders`) · ยกเลิกออเดอร์จากรายการบริจาคได้ (`T-108`) */
-export const ORDER_OPEN_STATUSES: readonly OrderStatus[] = [OrderStatus.DRAFT, OrderStatus.CONFIRMED, OrderStatus.PREPARING];
+export const ORDER_OPEN_STATUSES: readonly OrderStatus[] = [OrderStatus.DRAFT, OrderStatus.CONFIRMED, OrderStatus.PREPARING, OrderStatus.AWAITING_PICKUP];
 
 /**
  * สถานะที่ชื่อ/รหัสของที่ระลึกใน `order_items` **ตามเมนูของที่ระลึก** (write-through · SV-ADR-150 · `T-204`) — สถานะอื่น (`SHIPPED` `RECEIVED` `COMPLETED` `CANCELLED`)
  * = snapshot ไม่เปลี่ยนตาม · ย้อนจาก snapshot กลับสถานะในกลุ่มนี้ = ดึงชื่อ/รหัสปัจจุบัน · migration `0055` เติมครั้งเดียวให้แถวที่เพี้ยน
  */
-export const ORDER_ITEM_NAME_SYNC_STATUSES: readonly OrderStatus[] = [OrderStatus.DRAFT, OrderStatus.CONFIRMED, OrderStatus.PREPARING];
+export const ORDER_ITEM_NAME_SYNC_STATUSES: readonly OrderStatus[] = [
+  OrderStatus.DRAFT,
+  OrderStatus.CONFIRMED,
+  OrderStatus.PREPARING,
+  OrderStatus.AWAITING_PICKUP,
+];
 
 /**
- * สีต่อสถานะ (SV-ADR-075 · `T-111` · `REQ-SET-050`) — ตั้งค่าได้ในเมนู ตั้งค่า → ออเดอร์ (7 key หมวด `order` · `COMPLETED` = `0055` · `#RRGGBB` ตาม `SETTING_STRING_RULES`)
+ * สีต่อสถานะ (SV-ADR-075 · `T-111` · `REQ-SET-050`) — ตั้งค่าได้ในเมนู ตั้งค่า → ออเดอร์ (8 key หมวด `order` · `COMPLETED` = `0055` · `AWAITING_PICKUP` = `0073` · `#RRGGBB` ตาม `SETTING_STRING_RULES`)
  * badge = จุดสี + พื้นสีจาง + ตัวอักษรสีปกติของธีม · แท็บที่เลือก = เส้นใต้ + ตัวเลขสีสถานะ · อ่านผ่าน `GET /orders/status-colors` (ค่าเสีย/ว่าง = ค่าเริ่มต้น)
  */
 export const ORDER_STATUS_COLOR_KEYS: Readonly<Record<OrderStatus, SettingKey>> = {
@@ -105,17 +148,19 @@ export const ORDER_STATUS_COLOR_KEYS: Readonly<Record<OrderStatus, SettingKey>> 
   CONFIRMED: SettingKey.ORDER_STATUS_COLOR_CONFIRMED,
   PREPARING: SettingKey.ORDER_STATUS_COLOR_PREPARING,
   SHIPPED: SettingKey.ORDER_STATUS_COLOR_SHIPPED,
+  AWAITING_PICKUP: SettingKey.ORDER_STATUS_COLOR_AWAITING_PICKUP,
   RECEIVED: SettingKey.ORDER_STATUS_COLOR_RECEIVED,
   COMPLETED: SettingKey.ORDER_STATUS_COLOR_COMPLETED,
   CANCELLED: SettingKey.ORDER_STATUS_COLOR_CANCELLED,
 };
 
-/** ค่าเริ่มต้น (= seed `0022` · `COMPLETED` = `0055`) — ใช้เมื่อแถวหาย/ค่าเสีย · หน้าเว็บที่ผู้ใช้ไม่มีสิทธิ์ออเดอร์ · ปุ่ม "คืนค่าเริ่มต้น" */
+/** ค่าเริ่มต้น (= seed `0022` · `COMPLETED` = `0055` · `AWAITING_PICKUP` = `0073`) — ใช้เมื่อแถวหาย/ค่าเสีย · หน้าเว็บที่ผู้ใช้ไม่มีสิทธิ์ออเดอร์ · ปุ่ม "คืนค่าเริ่มต้น" */
 export const ORDER_STATUS_COLOR_DEFAULTS: Readonly<OrderStatusColors> = {
   DRAFT: '#64748B',
   CONFIRMED: '#2563EB',
   PREPARING: '#D97706',
   SHIPPED: '#7C3AED',
+  AWAITING_PICKUP: '#0891B2',
   RECEIVED: '#16A34A',
   COMPLETED: '#065F46',
   CANCELLED: '#DC2626',
@@ -126,12 +171,14 @@ export type OrderStatusColors = Record<OrderStatus, string>;
 
 /**
  * ส่วนของออเดอร์ที่แก้ได้ (`PATCH /orders/:id`) — `items` รายการของที่ระลึก · `donation` อ้างอิงรายการบริจาค (`sourceDonationId` · `T-117` · SV-ADR-079 —
- * ยอด/วันที่/หมายเหตุสลิป/ไฟล์หลักฐานมาจากรายการบริจาคเท่านั้น แก้เองไม่ได้) · `recipient` ผู้รับ (ชื่อ/เบอร์) + ที่อยู่จัดส่ง · `shipping` ขนส่ง/เลขพัสดุ · `note` หมายเหตุ
+ * ยอด/วันที่/หมายเหตุสลิป/ไฟล์หลักฐานมาจากรายการบริจาคเท่านั้น แก้เองไม่ได้) · `recipient` ผู้รับ (ชื่อ/เบอร์) + ที่อยู่จัดส่ง ·
+ * `delivery` วิธีรับ + รายละเอียดรับเอง (`T-298` · SV-ADR-197 — เปลี่ยน**วิธี**ได้เฉพาะ `canChangeOrderDeliveryMethod`) · `shipping` ขนส่ง/เลขพัสดุ · `note` หมายเหตุ
  */
 export const OrderEditSection = {
   ITEMS: 'items',
   DONATION: 'donation',
   RECIPIENT: 'recipient',
+  DELIVERY: 'delivery',
   SHIPPING: 'shipping',
   NOTE: 'note',
 } as const;
@@ -146,9 +193,11 @@ const ALL_ORDER_EDIT_SECTIONS: readonly OrderEditSection[] = Object.values(Order
  */
 export const ORDER_EDITABLE_SECTIONS: Readonly<Record<OrderStatus, readonly OrderEditSection[]>> = {
   DRAFT: ALL_ORDER_EDIT_SECTIONS,
-  CONFIRMED: [OrderEditSection.RECIPIENT, OrderEditSection.SHIPPING, OrderEditSection.NOTE],
+  CONFIRMED: [OrderEditSection.RECIPIENT, OrderEditSection.DELIVERY, OrderEditSection.SHIPPING, OrderEditSection.NOTE],
   PREPARING: [OrderEditSection.SHIPPING, OrderEditSection.NOTE],
   SHIPPED: [],
+  /** รับเอง — รายละเอียดรับเอง (สถานที่/วัน/ช่วงเวลา/หมายเหตุ · เปลี่ยนวิธีไม่ได้ — ไม่มีในสายจัดส่ง · `T-298`) + หมายเหตุ (SV-ADR-197) */
+  AWAITING_PICKUP: [OrderEditSection.DELIVERY, OrderEditSection.NOTE],
   RECEIVED: [],
   /** ล็อกถาวร (SV-ADR-149) — ไม่มีทางย้อนกลับไปแก้ */
   COMPLETED: [],
@@ -159,6 +208,17 @@ export const ORDER_EDITABLE_SECTIONS: Readonly<Record<OrderStatus, readonly Orde
 export function canEditOrderSection(status: OrderStatus, section: OrderEditSection): boolean {
   return ORDER_EDITABLE_SECTIONS[status].includes(section);
 }
+
+/**
+ * เปลี่ยน**วิธีรับ**ของออเดอร์ได้ (`PATCH /orders/:id` `delivery.method` ≠ ค่าเดิม · `T-298` · SV-ADR-197) — สถานะต้องอยู่ในสายของทั้ง 2 วิธี + ส่วน `delivery` แก้ได้
+ * (= `DRAFT` `CONFIRMED`) · อื่น → 409 `ORDER_DELIVERY_METHOD_LOCKED` `{ status, method }` · หน้าเว็บเสนอ "ย้อนเป็นยืนยัน" (`ORDER_DELIVERY_METHOD_UNLOCK_STATUS`)
+ */
+export function canChangeOrderDeliveryMethod(status: OrderStatus): boolean {
+  return canEditOrderSection(status, OrderEditSection.DELIVERY) && Object.values(ORDER_STATUS_FLOWS).every((flow) => flow.includes(status));
+}
+
+/** สถานะที่หน้าเว็บย้อนไปก่อนเปลี่ยนวิธีรับ (`T-298`) — ยืนยันแล้ว (ถือสต็อกเหมือนเดิม · ย้อนในสายได้ทุกวิธี) */
+export const ORDER_DELIVERY_METHOD_UNLOCK_STATUS: OrderStatus = OrderStatus.CONFIRMED;
 
 /** ขนส่ง/เลขพัสดุส่งมากับ `POST /orders/:id/status` ได้เมื่อปลายทางเป็นสถานะเหล่านี้ (อื่น → 422 `VALIDATION_FAILED` `{ field, reason: 'STATUS_MISMATCH' }`) */
 export const ORDER_SHIPPING_INPUT_STATUSES: readonly OrderStatus[] = [OrderStatus.PREPARING, OrderStatus.SHIPPED];
@@ -410,6 +470,8 @@ export interface OrderListItemView {
   /** เข้าสถานะเตรียมจัดส่ง — migration `0021` (`T-110`) */
   preparingAt: string | null;
   shippedAt: string | null;
+  /** เข้าสถานะรอเข้ามารับ (รับเอง) — migration `0073` (`T-297` · SV-ADR-197) */
+  awaitingPickupAt: string | null;
   /** เข้าสถานะรับสินค้าแล้ว — migration `0021` (`T-110`) */
   receivedAt: string | null;
   /** เข้าสถานะเสร็จสิ้น (สุดท้ายถาวร) — migration `0055` (`T-202` · SV-ADR-149) */
@@ -465,7 +527,7 @@ export interface OrderSplitSiblingView {
 /** แบบฟอร์มที่อยู่ผู้รับ (`OrderView.recipientStructuredAddress`) — รูปเดียวกับ `DonorAddressView` (ชื่อพื้นที่ th/en) ไม่รวม `format`/`text` */
 export type OrderRecipientStructuredAddressView = Omit<DonorAddressView, 'format' | 'text'>;
 
-/** หน้า view (`GET /orders/:id`) — ปุ่มที่ทำได้ = `ORDER_STATUS_TRANSITIONS[status]` · ส่วนที่แก้ได้ = `ORDER_EDITABLE_SECTIONS[status]` (ไม่ส่งซ้ำ) */
+/** หน้า view (`GET /orders/:id`) — ปุ่มที่ทำได้ = `orderTransitionsFor(status, deliveryMethod)` · ส่วนที่แก้ได้ = `ORDER_EDITABLE_SECTIONS[status]` (ไม่ส่งซ้ำ) */
 export interface OrderView extends Omit<OrderListItemView, 'awaitingStock' | 'itemLines'> {
   /** สถานะผู้บริจาค ณ ปัจจุบัน (badge เตือนเมื่อ `SUSPENDED`) · `null` = ถูกลบ */
   donorStatus: DonorStatus | null;
@@ -545,6 +607,8 @@ export interface OrderLabelView {
 export interface OrderLabelPickup {
   locationName: string | null;
   timeSlot: string | null;
+  /** วันที่เข้ามารับ `YYYY-MM-DD` (`T-294` · ดวงแสดงบรรทัด "รับ <วัน> · <ช่วงเวลา>" `T-300`) · ไม่ระบุ = `null` */
+  date?: string | null;
 }
 
 /** ออเดอร์ที่ถูกข้ามตอนพิมพ์ — `CANCELLED` / `COMPLETED` (มีค่าครบ · SV-ADR-149) · ไม่พบ/ถูกลบ = `orderNo`/`status` เป็น `null` (หน้าพิมพ์แสดง `#id`) */
@@ -623,6 +687,13 @@ export interface OrderCreateInput {
  */
 export interface OrderUpdateInput {
   recipient?: OrderRecipientInput;
+  /**
+   * วิธีรับ + รายละเอียดรับเอง (ส่วน `delivery` · `T-298` · SV-ADR-197) — `DeliveryInput` เดิมของรายการบริจาค ตรวจแบบช่องทาง CMS (สถานที่/ช่วงเวลา/วันปิด/วันหยุด · ค่าเดิมส่งซ้ำได้ · 422 `delivery.*`) ·
+   * `method` ≠ ค่าเดิม ได้เฉพาะ `canChangeOrderDeliveryMethod` (`DRAFT` `CONFIRMED`) อื่น → 409 `ORDER_DELIVERY_METHOD_LOCKED` `{ status, method }` (ตรวจก่อนล็อกส่วน + ซ้ำใต้ล็อก) ·
+   * วิธีเดิม = แก้รายละเอียดได้ในสถานะที่ส่วน `delivery` แก้ได้ (`AWAITING_PICKUP` ด้วย) · เป็นรับเอง = ที่อยู่ผู้รับคงไว้ในแถว (ไม่ลบ) · เป็นจัดส่ง = ล้างข้อมูลรับเอง ·
+   * ไม่แตะสต็อก · ออเดอร์ที่ออกจากรายการบริจาค = แก้ที่ออเดอร์เท่านั้น (รายการบริจาคไม่เปลี่ยน)
+   */
+  delivery?: DeliveryInput;
   items?: OrderItemInput[];
   note?: string;
   /** ขนส่งจากรายการ (`GET /shipping-carriers/options`) · ไม่ส่ง = ไม่เปลี่ยน · `null` = ล้าง (id + ชื่อ) · id ที่ปิดใช้งาน/ไม่พบ = 422 `field: 'carrierId'` (ยกเว้นเท่ากับค่าปัจจุบันของออเดอร์) */
@@ -639,8 +710,8 @@ export interface OrderUpdateInput {
 }
 
 /**
- * body ของ `POST /orders/:id/status` (SV-ADR-074) — เปลี่ยน/ย้อนสถานะตาม `ORDER_STATUS_TRANSITIONS` (ตัวเอง → 409 `ORDER_STATUS_INVALID`) ใน transaction เดียว:
- * สต็อกตาม `ORDER_STOCK_HELD_STATUSES` · เวลาตาม `ORDER_STATUS_FLOW` · ผูกรายการบริจาค (`T-113` · SV-ADR-077): ไป `CANCELLED` = ใบสุดท้ายที่ active → รายการกลับ `CONFIRMED` ·
+ * body ของ `POST /orders/:id/status` (SV-ADR-074) — เปลี่ยน/ย้อนสถานะตาม `canTransition(from, to, deliveryMethod)` (ไม่ผ่าน → 409 `ORDER_STATUS_INVALID` `{ from, to, method }`) ใน transaction เดียว:
+ * สต็อกตาม `ORDER_STOCK_HELD_STATUSES` · เวลาตาม `orderStatusFlow(deliveryMethod)` · ผูกรายการบริจาค (`T-113` · SV-ADR-077): ไป `CANCELLED` = ใบสุดท้ายที่ active → รายการกลับ `CONFIRMED` ·
  * ยังมีใบ active อื่น → รายการคง `ORDERED` · ออกจาก `CANCELLED` (มี `sourceDonation`) = รายการ `CONFIRMED` ไม่มีใบ active → `ORDERED` · รายการ `ORDERED` ที่ใบ active
  * ทั้งหมดอยู่ชุด (`batchNo`) เดียวกับใบนี้ → กลับเข้าชุด (รายการไม่เปลี่ยน) · อื่น ๆ (ชุดอื่น/ถูกลบ/สถานะอื่น) → 409 `ORDER_DONATION_RELINK_CONFLICT`
  * ทางลัดเดิม `/confirm` (→ CONFIRMED) · `/ship` (→ SHIPPED · `OrderShipInput`) · `/cancel` (→ CANCELLED · `OrderCancelInput`) เรียกตัวเดียวกัน

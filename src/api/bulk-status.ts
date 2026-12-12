@@ -1,5 +1,6 @@
 import { DonationStatus } from './donations';
-import { ORDER_STATUS_TRANSITIONS, OrderStatus } from './orders';
+import type { DeliveryMethod } from './delivery';
+import { OrderStatus, canTransition } from './orders';
 
 /**
  * เปลี่ยนสถานะหลายรายการพร้อมกันจากหน้า list (`T-269` รายการบริจาค · `T-270` ออเดอร์ · SV-ADR-182)
@@ -74,9 +75,12 @@ export type DonationBulkStatusResult = BulkStatusResult<DonationStatus>;
 /** ปลายทางที่ต้องมีเหตุผล — เท่ากับปุ่มเดี่ยว (ยกเลิก) */
 export const ORDER_BULK_REASON_REQUIRED: readonly OrderStatus[] = [OrderStatus.CANCELLED];
 
-/** `orderBulkApplicable('DRAFT', 'CONFIRMED')` → `true` — ตาราง `ORDER_STATUS_TRANSITIONS` เดิม (ไปสถานะเดิม/ออกจากเสร็จสิ้น = ไม่ได้) */
-export function orderBulkApplicable(from: OrderStatus, to: OrderStatus): boolean {
-  return ORDER_STATUS_TRANSITIONS[from].includes(to);
+/**
+ * `orderBulkApplicable('DRAFT', 'CONFIRMED', 'SHIPPING')` → `true` — กติกาเดียวกับปุ่มเดี่ยว `canTransition` ต่อวิธีรับของ**แต่ละใบ** (SV-ADR-197) ·
+ * ไปสถานะเดิม/ออกจากเสร็จสิ้น/ปลายทางนอกสายของวิธีนั้น (จัดส่ง → รอเข้ามารับ · รับเอง → เตรียมจัดส่ง/จัดส่งแล้ว) = ไม่ได้ · API ตรวจซ้ำต่อใบ (ใบที่ไม่ผ่านอยู่ใน `results`)
+ */
+export function orderBulkApplicable(from: OrderStatus, to: OrderStatus, method: DeliveryMethod): boolean {
+  return canTransition(from, to, method);
 }
 
 /** body ของ `POST /orders/bulk-status` — ขนส่ง/เลขพัสดุต่างกันทุกใบ จึงไม่รับในแบบหลายใบ (แก้ทีละใบได้เหมือนเดิม) */

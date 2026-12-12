@@ -640,7 +640,7 @@ export const REPORT_NONE_FILTER = 'none';
 
 /**
  * ฐานวันที่ของ R4 — `CREATED` (ค่าเริ่มต้น) = ออเดอร์ที่**สร้าง** (`created_at` วันไทย) ในช่วง ทุกสถานะ ·
- * `SHIPPED` = ออเดอร์ที่ `shipped_at` อยู่ในช่วง **และไม่ยกเลิก** (นิยามเดียวกับ Dashboard `orderShipped`) — ไม่กรองอื่น = "ส่งแล้วในช่วง" + เวลาเฉลี่ยเท่า Dashboard
+ * `SHIPPED` = ออเดอร์ที่ส่งถึงมือ (จัดส่ง `shipped_at` · รับเอง `received_at` · SV-ADR-197) อยู่ในช่วง **และไม่ยกเลิก** (นิยามเดียวกับ Dashboard `orderShipped`) — ไม่กรองอื่น = "ส่งแล้วในช่วง" + เวลาเฉลี่ยเท่า Dashboard
  */
 export const ShippingReportBasis = {
   CREATED: 'CREATED',
@@ -650,7 +650,7 @@ export type ShippingReportBasis = (typeof ShippingReportBasis)[keyof typeof Ship
 export const SHIPPING_REPORT_DEFAULT_BASIS = ShippingReportBasis.CREATED;
 
 /** สถานะที่นับ "ยังไม่พิมพ์ใบแปะหน้า" (ต้องพิมพ์ก่อนส่ง) — ตัวเดียวกับ Dashboard `DASHBOARD_LABEL_PENDING_STATUSES` */
-export const SHIPPING_REPORT_LABEL_STATUSES: readonly OrderStatus[] = [OrderStatus.CONFIRMED, OrderStatus.PREPARING];
+export const SHIPPING_REPORT_LABEL_STATUSES: readonly OrderStatus[] = [OrderStatus.CONFIRMED, OrderStatus.PREPARING, OrderStatus.AWAITING_PICKUP];
 
 /** แท็บของ R4/R5 — ค่าเดียวกับ R1 (`summary` ไม่ดึงรายการ) */
 export const ShippingReportTab = DonationReportTab;
@@ -681,8 +681,8 @@ export interface ShippingReportFilters {
 }
 
 /**
- * KPI ของออเดอร์ในขอบเขต (ฐาน + ตัวกรอง) — "ส่งแล้ว/รับแล้วในช่วง" = `shipped_at`/`received_at` อยู่ในช่วงและไม่ยกเลิก (สูตร Dashboard) ·
- * เวลาเฉลี่ย = ยืนยัน → ส่ง ของที่ส่งในช่วง (ไม่ยกเลิก · `confirmed_at` ≤ `shipped_at`) ชั่วโมงทศนิยม 1 ตำแหน่ง (`reportLeadHours`) ·
+ * KPI ของออเดอร์ในขอบเขต (ฐาน + ตัวกรอง) — "ส่งแล้ว/รับแล้วในช่วง" = ส่งถึงมือ (จัดส่ง `shipped_at` · รับเอง `received_at`)/`received_at` อยู่ในช่วงและไม่ยกเลิก (สูตร Dashboard) ·
+ * เวลาเฉลี่ย = ยืนยัน → ส่ง ของที่ส่งในช่วง เฉพาะจัดส่ง (ไม่ยกเลิก · `confirmed_at` ≤ `shipped_at` · SV-ADR-197) ชั่วโมงทศนิยม 1 ตำแหน่ง (`reportLeadHours`) ·
  * ยังไม่พิมพ์ใบแปะหน้า = สถานะ `SHIPPING_REPORT_LABEL_STATUSES` ที่ `label_printed_at` ว่าง
  */
 export interface ShippingReportKpis {
@@ -746,7 +746,7 @@ export interface ShippingReportDetailRow {
   /** ชื่อขนส่ง snapshot (`shipping_carrier`) */
   carrierName: string | null;
   trackingNo: string | null;
-  /** ยืนยัน → ส่ง (ชั่วโมง · `reportLeadHours`) — ยกเลิก/ไม่มีเวลา/ยืนยันหลังส่ง = `null` (แบบ Dashboard) */
+  /** ยืนยัน → ส่ง (ชั่วโมง · `reportLeadHours`) — ยกเลิก/รับเอง/ไม่มีเวลา/ยืนยันหลังส่ง = `null` (แบบ Dashboard) */
   leadTimeHours: number | null;
   labelPrintedAt: string | null;
   labelPrintCount: number;
@@ -769,7 +769,7 @@ export type ShippingReportExportView = ShippingReportView & { export: ReportExpo
 // ── R5 การแจกของที่ระลึก (`/reports/distribution` · `T-140`) ───────────────────────────────────
 
 /**
- * ฐานของ R5: บรรทัด `order_items` ของออเดอร์สถานะ `SHIPPED`/`RECEIVED`/`COMPLETED` (SV-ADR-149) ที่ `shipped_at` อยู่ในช่วง (แจกถึงมือ = ส่งออกไปแล้ว · ไม่ใช่ ISSUE ตอนยืนยัน — SV-ADR-095) ·
+ * ฐานของ R5: บรรทัด `order_items` ของออเดอร์สถานะ `SHIPPED`/`RECEIVED`/`COMPLETED` (SV-ADR-149) ที่ส่งถึงมือ (จัดส่ง `shipped_at` · รับเอง `received_at` · SV-ADR-197) อยู่ในช่วง (แจกถึงมือ = ส่งออกไปแล้ว · ไม่ใช่ ISSUE ตอนยืนยัน — SV-ADR-095) ·
  * มูลค่า = `qty × order_items.unit_value` (snapshot ตอนสร้าง/แก้ร่าง) รวมใน DB · กองทุน/แคมเปญ = ของรายการบริจาคต้นทาง (`source_donation_id`) · ไม่มีต้นทาง = "ไม่ระบุ"
  */
 export const DISTRIBUTION_REPORT_STATUSES: readonly OrderStatus[] = [OrderStatus.SHIPPED, OrderStatus.RECEIVED, OrderStatus.COMPLETED];
@@ -859,6 +859,7 @@ export interface DistributionReportDetailRow {
   orderId: string;
   orderNo: string;
   status: OrderStatus;
+  /** ส่งถึงมือ — จัดส่ง `shipped_at` · รับเอง `received_at` (SV-ADR-197) */
   shippedAt: string;
   sourceDonationId: string | null;
   sourceDonationNo: string | null;

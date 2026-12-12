@@ -47,5 +47,7 @@ export * from './api/session';
 export * from './api/history';
 export * from './api/dashboard';
 export * from './api/dashboard-activity';
+export * from './api/dashboard-service-times';
 export * from './api/dates';
 export * from './api/reports';
+export * from './api/list-nav';

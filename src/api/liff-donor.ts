@@ -1,4 +1,4 @@
-import type { DeliveryInput, DeliveryView, PickupConfig } from './delivery';
+import type { DeliveryInput, DeliveryMethod, DeliveryView, PickupConfig } from './delivery';
 import type { DonationEvidenceKind, DonationSource, DonationStatus, SlipFileKind } from './donations';
 import type { SouvenirEligibilityMode } from './fundraising-souvenirs';
 import type { OrderStatus } from './orders';
@@ -216,7 +216,7 @@ export interface LiffDonorSummaryView {
   ordersToReceive: number;
   /** ออเดอร์ `RECEIVED` ที่ยังไม่มีคะแนน (`COMPLETED` ไม่นับ — ให้คะแนนไม่ได้แล้ว · SV-ADR-149) */
   ordersToRate: number;
-  /** ออเดอร์ `DRAFT` · `CONFIRMED` · `PREPARING` · `SHIPPED` */
+  /** ออเดอร์ `DRAFT` · `CONFIRMED` · `PREPARING` · `SHIPPED` · `AWAITING_PICKUP` (รับเอง · SV-ADR-197) */
   ordersInProgress: number;
 }
 
@@ -224,7 +224,8 @@ export interface LiffDonorSummaryView {
 
 /**
  * ความคืบหน้าของของที่ระลึกของรายการบริจาค (คำนวณที่ API) — `NONE` ไม่ได้ขอของ · `WAITING` ขอแล้ว ยังไม่ออกการจัดส่ง ·
- * `PREPARING` มีการจัดส่งที่ยังไม่ส่ง (DRAFT/CONFIRMED/PREPARING) · `SHIPPED` ส่งแล้วอย่างน้อย 1 และยังไม่ได้รับครบ · `RECEIVED` ได้รับครบทุกใบที่ไม่ยกเลิก (ใบ `COMPLETED` นับเป็นรับแล้ว · SV-ADR-149) ·
+ * `PREPARING` มีการจัดส่งที่ยังไม่ส่ง (DRAFT/CONFIRMED/PREPARING) · `SHIPPED` ส่งแล้วอย่างน้อย 1 และยังไม่ได้รับครบ ·
+ * `AWAITING_PICKUP` รับเอง — มีใบที่รอเข้ามารับ (SV-ADR-197 · `T-297`) · `RECEIVED` ได้รับครบทุกใบที่ไม่ยกเลิก (ใบ `COMPLETED` นับเป็นรับแล้ว · SV-ADR-149) ·
  * `CANCELLED` ทุกใบถูกยกเลิก
  */
 export const LiffSouvenirProgress = {
@@ -232,6 +233,7 @@ export const LiffSouvenirProgress = {
   WAITING: 'WAITING',
   PREPARING: 'PREPARING',
   SHIPPED: 'SHIPPED',
+  AWAITING_PICKUP: 'AWAITING_PICKUP',
   RECEIVED: 'RECEIVED',
   CANCELLED: 'CANCELLED',
 } as const;
@@ -321,17 +323,21 @@ export interface LiffOrderRatingView {
   updatedAt: string;
 }
 
-/** ออเดอร์ทั้งหมดของผู้บริจาค (ทุกที่มา · ไม่รวมที่ลบ) — เรียง: SHIPPED → DRAFT/CONFIRMED/PREPARING → RECEIVED/COMPLETED/CANCELLED แล้ว `created_at` ใหม่ → เก่า */
+/** ออเดอร์ทั้งหมดของผู้บริจาค (ทุกที่มา · ไม่รวมที่ลบ) — เรียง: SHIPPED/AWAITING_PICKUP (ผู้บริจาคต้องทำ) → DRAFT/CONFIRMED/PREPARING → RECEIVED/COMPLETED/CANCELLED แล้ว `created_at` ใหม่ → เก่า */
 export interface LiffOrderListItem {
   id: string;
   orderNo: string;
   status: OrderStatus;
+  /** วิธีรับ (สายสถานะ · timeline · SV-ADR-197) — `SHIPPING` | `PICKUP` */
+  deliveryMethod: DeliveryMethod;
   /** `DRAFT` ที่ของยังไม่พอ (นิยามเดียวกับ `OrderListItem.awaitingStock`) */
   awaitingStock: boolean;
   createdAt: string;
   confirmedAt: string | null;
   preparingAt: string | null;
   shippedAt: string | null;
+  /** เข้าสถานะรอเข้ามารับ (รับเอง · `0073` · `T-297`) */
+  awaitingPickupAt: string | null;
   receivedAt: string | null;
   /** เข้าสถานะเสร็จสิ้น (`0055` · SV-ADR-149) */
   completedAt: string | null;

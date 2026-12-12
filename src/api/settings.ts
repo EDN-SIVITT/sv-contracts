@@ -163,13 +163,18 @@ export const SettingKey = {
   ORDER_STATUS_COLOR_COMPLETED: 'order.statusColorCompleted',
   ORDER_STATUS_COLOR_CANCELLED: 'order.statusColorCancelled',
   /**
+   * สีสถานะ "รอเข้ามารับ" (`AWAITING_PICKUP` · สายรับเอง) — `0073` · SV-ADR-197 · `T-297` · ค่าเริ่มต้น `#0891B2` · กฎ #RRGGBB เดียวกับสีสถานะอื่น ·
+   * อยู่ใน `ORDER_STATUS_COLOR_KEYS` (การ์ดสีสถานะของ ตั้งค่า → ออเดอร์)
+   */
+  ORDER_STATUS_COLOR_AWAITING_PICKUP: 'order.statusColorAwaitingPickup',
+  /**
    * สีเลขที่ออเดอร์ `#RRGGBB` (บังคับ) — `REQ-SET-051` · SV-ADR-078 · `T-115` · คู่กับ `DONATION_NO_COLOR` ให้ผู้ใช้แยก 2 ชนิดเลขที่ด้วยสี ·
    * แผนที่ชนิด → key = `REF_NO_COLOR_KEYS` (`./ref-no-colors.ts`) · ค่าเริ่มต้น `REF_NO_COLOR_DEFAULTS` · อ่านผ่าน `GET /orders/ref-no-colors` / `GET /donations/ref-no-colors`
    */
   ORDER_NO_COLOR: 'order.noColor',
   /**
    * การรับของที่ระลึก (`T-291` · SV-ADR-194 · `0072` · หน้า ตั้งค่า → การรับของที่ระลึก) — parser กลาง `./delivery.ts` (`pickupConfigOf`) ·
-   * เปิดให้เลือก "เข้ามารับเอง" (BOOLEAN · ค่าเริ่มต้น `true`) · แสดงช่องช่วงเวลา (BOOLEAN · `true`) · ข้อความแจ้งผู้บริจาค (≤ 1000 · หลายบรรทัด · ว่าง = ไม่แสดง) ·
+   * ให้ผู้บริจาคเลือก "เข้ามารับเอง" ในหน้า LINE OA (BOOLEAN · ค่าเริ่มต้น `true` · CMS เลือกได้เสมอ — SV-ADR-196) · แสดงช่องช่วงเวลา (BOOLEAN · `true`) · ข้อความแจ้งผู้บริจาค (≤ 1000 · หลายบรรทัด · ว่าง = ไม่แสดง) ·
    * สถานที่ (JSON `PickupLocation[]` ≤ 20 · `validatePickupLocations`) · ช่วงเวลา (JSON `string[]` ≤ 30 · `validatePickupTimeSlots`)
    */
   ORDER_PICKUP_ENABLED: 'order.pickupEnabled',
@@ -177,6 +182,15 @@ export const SettingKey = {
   ORDER_PICKUP_NOTICE: 'order.pickupNotice',
   ORDER_PICKUP_LOCATIONS: 'order.pickupLocations',
   ORDER_PICKUP_TIME_SLOTS: 'order.pickupTimeSlots',
+  /**
+   * วันที่เข้ามารับ (`T-294`…`T-296` · SV-ADR-196 · `0073`) — แสดงช่องวันที่ (BOOLEAN · `true`) · วันปิดรับประจำสัปดาห์ (JSON `number[]` 0 = อาทิตย์ … 6 = เสาร์ · ปิดทั้ง CMS/LINE OA) ·
+   * วันหยุดพิเศษ (JSON `PickupHoliday[]` · ปิดทั้ง CMS/LINE OA) · จำกัดวันล่วงหน้า (BOOLEAN · `false`) + จำนวนวัน (NUMBER 1–365 · `7` · เฉพาะ LINE OA) — parser กลาง `./delivery.ts`
+   */
+  ORDER_PICKUP_DATE_ENABLED: 'order.pickupDateEnabled',
+  ORDER_PICKUP_CLOSED_WEEKDAYS: 'order.pickupClosedWeekdays',
+  ORDER_PICKUP_HOLIDAYS: 'order.pickupHolidays',
+  ORDER_PICKUP_MAX_DAYS_AHEAD_ENABLED: 'order.pickupMaxDaysAheadEnabled',
+  ORDER_PICKUP_MAX_DAYS_AHEAD: 'order.pickupMaxDaysAhead',
   /** คำนำหน้าเลขที่รายการบริจาค 0–10 ตัว (ว่างได้) — `REQ-SET-046` · ค่าเริ่มต้น `DON` */
   DONATION_NO_PREFIX: 'donation.noPrefix',
   /** จำนวนหลักขั้นต่ำของเลขลำดับรายการบริจาค 1–12 — `REQ-SET-047` · ค่าเริ่มต้น 6 (`DON000001`) · เลขที่ออกแล้วไม่เปลี่ยน */
@@ -349,6 +363,8 @@ export const SETTING_NUMBER_BOUNDS: Readonly<Record<string, { min: number; max: 
   [SettingKey.CHAT_RESPONSE_OVERDUE_MINUTES]: { min: 1, max: 1440 },
   // SV-ADR-134 · Q-131 — ต่ำกว่า 0.3 วินาทีกล่องหายก่อนจบ animation เข้า (อ่านไม่ได้แน่นอน) · เกิน 30 วินาทีเท่ากับค้างจอ (ให้ใช้ปุ่มปิดแทน)
   [SettingKey.GENERAL_TOAST_DURATION_MS]: { min: 300, max: 30_000 },
+  // SV-ADR-196 — จำกัดวันที่เข้ามารับล่วงหน้า (LINE OA) 1 วันถึง 1 ปี
+  [SettingKey.ORDER_PICKUP_MAX_DAYS_AHEAD]: { min: 1, max: 365 },
 };
 
 /**
@@ -422,6 +438,7 @@ export const SETTING_STRING_RULES: Readonly<Record<string, SettingStringRule>> =
   [SettingKey.ORDER_STATUS_COLOR_RECEIVED]: HEX_COLOR_RULE,
   [SettingKey.ORDER_STATUS_COLOR_COMPLETED]: HEX_COLOR_RULE,
   [SettingKey.ORDER_STATUS_COLOR_CANCELLED]: HEX_COLOR_RULE,
+  [SettingKey.ORDER_STATUS_COLOR_AWAITING_PICKUP]: HEX_COLOR_RULE,
   // SV-ADR-078 — สีเลขที่ออเดอร์ / รายการบริจาค (ค่าเสียที่แก้ตรง DB → `GET /…/ref-no-colors` ใช้ค่าเริ่มต้น)
   [SettingKey.ORDER_NO_COLOR]: HEX_COLOR_RULE,
   [SettingKey.DONATION_NO_COLOR]: HEX_COLOR_RULE,
