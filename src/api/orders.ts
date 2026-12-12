@@ -421,6 +421,8 @@ export interface OrderListQuery {
   stock?: OrderStockFilter;
   /** แหล่งที่มา (`T-268`) — `STAFF` บันทึกใน CMS · `IMPORT` นำเข้า */
   source?: OrderSourceFilter;
+  /** วิธีรับของ (`T-307`) — `SHIPPING` / `PICKUP` (ค่าอื่นที่ไม่ใช่ `PICKUP` ในแถวเก่า = จัดส่ง) */
+  delivery?: DeliveryMethod;
   /** ลิงก์จากหน้าผู้บริจาค (`/orders?donorId=`) */
   donorId?: string;
   /** ลำดับ (`T-287`) — `OrderSort` · ไม่ส่ง = `ORDER_SORT_DEFAULT` */
