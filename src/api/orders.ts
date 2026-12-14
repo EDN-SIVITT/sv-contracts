@@ -425,6 +425,8 @@ export interface OrderListQuery {
   delivery?: DeliveryMethod;
   /** ลิงก์จากหน้าผู้บริจาค (`/orders?donorId=`) */
   donorId?: string;
+  /** ออเดอร์ที่มีของที่ระลึกชิ้นนี้ — ลิงก์จากการ์ดภาพรวมการใช้ในหน้า view ของที่ระลึก (`/orders?souvenirId=&status=` · `T-316`) */
+  souvenirId?: string;
   /** ลำดับ (`T-287`) — `OrderSort` · ไม่ส่ง = `ORDER_SORT_DEFAULT` */
   sort?: OrderSort;
   page?: number;

@@ -403,6 +403,8 @@ export interface DonationListQuery {
   dateTo?: string;
   /** ลิงก์จากหน้าผู้บริจาค (`/donations?donorId=`) */
   donorId?: string;
+  /** รายการที่มีของที่ระลึกชิ้นนี้ — ลิงก์จากการ์ดภาพรวมการใช้ในหน้า view ของที่ระลึก (`/donations?souvenirId=&status=` · `T-316`) */
+  souvenirId?: string;
   /** กองทุนในโปรแกรมนี้ (ตามโปรแกรม**ปัจจุบัน**ของกองทุน — รายการไม่เก็บโปรแกรม · SV-ADR-086) — `T-126` */
   programId?: string;
   /** id ของกองทุน หรือ `DONATION_FUND_FILTER_NONE` (`'none'`) = ยังไม่ระบุกองทุน (จัดข้อมูลเดิม) — `T-126` */
