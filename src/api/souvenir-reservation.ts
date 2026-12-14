@@ -71,6 +71,19 @@ export function reservationTotals(counts: SouvenirReservationCounts, point: Souv
   };
 }
 
+/**
+ * สรุปยอดจองของ 1 ของในโหมดปัจจุบัน (`GET /souvenirs` ทุกแถว · `T-323` · SV-ADR-208) — ตัวเลขชุดเดียวกับตาราง ตั้งค่า → ยอดจองของที่ระลึก ·
+ * `heldQty` = ตัดสต็อกแล้ว (ออเดอร์ `ORDER_STOCK_HELD_STATUSES` ที่ไม่ลบ) → `stock` (รับเข้ารวม) − `heldQty` = คงเหลือ เสมอ
+ */
+export interface SouvenirReservationSummary extends SouvenirReservationTotals {
+  heldQty: number;
+}
+
+/** สรุปยอดจองจากตัวเลขดิบ (pure — API list ใช้ · หน้าเว็บอ่านค่าที่ API ส่งมา) */
+export function reservationSummaryOf(counts: SouvenirReservationCounts, point: SouvenirReservationPoint): SouvenirReservationSummary {
+  return { ...reservationTotals(counts, point), heldQty: counts.heldQty };
+}
+
 /** ระดับของ "จองได้" — `OVER` จองเกินสต็อก · `FULL` จองเต็ม (= หมดชั่วคราวบนหน้า LINE OA) · `OK` ยังจองได้ */
 export const SouvenirReservationLevel = {
   OVER: 'OVER',

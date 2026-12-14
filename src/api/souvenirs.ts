@@ -1,6 +1,6 @@
 import type { SouvenirCampaignsSummary, SouvenirEligibilityMeta } from './fundraising-souvenirs';
 import type { ApiMeta } from './response';
-import type { SouvenirReservationFor, SouvenirReservationMeta } from './souvenir-reservation';
+import type { SouvenirReservationFor, SouvenirReservationMeta, SouvenirReservationSummary } from './souvenir-reservation';
 import { formatSequenceCode } from './sequence-code';
 
 /**
@@ -257,13 +257,18 @@ export interface SouvenirListItemView {
   shortage: number;
   /** แคมเปญที่เกี่ยวข้อง (`T-191` · SV-ADR-139) — query รวมครั้งเดียวต่อหน้า · ไม่อยู่ในแคมเปญใด = `{ total: 0, items: [], otherNames: [] }` */
   campaigns: SouvenirCampaignsSummary;
+  /**
+   * รับเข้ารวม · ตัดสต็อกแล้ว · ยอดจอง · จองได้ ภาพรวมทั้งระบบในโหมดปัจจุบัน (`T-323` · SV-ADR-208) — ชุดเดียวกับตาราง ตั้งค่า → ยอดจองของที่ระลึก ·
+   * ไม่ขึ้นกับบริบทของ picker (ต่างจาก `reservable`) · query รวมครั้งเดียวต่อหน้า
+   */
+  reservationSummary: SouvenirReservationSummary;
 }
 
 /**
  * ช่องของ list ที่คำนวณต่อหน้า (บริบท picker · ยอดจัดสรร · แคมเปญที่เกี่ยวข้อง) — หน้า view ไม่มี
  * (ยอดจัดสรรของสินค้าอยู่ที่ `GET /souvenirs/:id/allocations` · แคมเปญที่ `GET /souvenirs/:id/campaigns`)
  */
-type SouvenirListOnlyField = 'eligibleThreshold' | 'campaignAvailable' | 'reservable' | 'allocatedRemaining' | 'shortage' | 'campaigns';
+type SouvenirListOnlyField = 'eligibleThreshold' | 'campaignAvailable' | 'reservable' | 'allocatedRemaining' | 'shortage' | 'campaigns' | 'reservationSummary';
 
 /** หน้า view (`GET /souvenirs/:id`) — ไม่มีบริบทของ picker (`eligibleThreshold` / `campaignAvailable` อยู่เฉพาะ list) · ยอดจัดสรรดู `GET /souvenirs/:id/allocations` */
 export interface SouvenirView extends Omit<SouvenirListItemView, SouvenirListOnlyField> {
@@ -298,13 +303,13 @@ export interface SouvenirInput {
   categoryId?: string | null;
   unit?: string;
   /**
-   * มูลค่า/หน่วย ข้อความทศนิยม ≤ 2 (`"120.00"`) 0 – `SOUVENIR_VALUE_MAX` — ฟอร์มบังคับกรอก (`REQ-SVN-014`)
-   * optional ใน type เพื่อให้ `PATCH` (Partial) ส่งเฉพาะช่องที่แก้ · **`POST` ต้องส่ง** (ไม่ส่ง/ว่าง → 422 `details { field: 'value', reason: 'REQUIRED' }`)
+   * มูลค่า/หน่วย ข้อความทศนิยม ≤ 2 (`"120.00"`) 0 – `SOUVENIR_VALUE_MAX` — **ไม่บังคับ** (`REQ-SVN-014` · `T-324` · SV-ADR-208):
+   * `POST` ไม่ส่ง/ว่าง/`null` = `"0.00"` (ของแจก) · `PATCH` ไม่ส่ง = คงเดิม · `''`/`null` = `"0.00"`
    * API รับตัวเลข (`120.5`) ได้ด้วยแบบ `unitCost` · ผิดรูป/ติดลบ/ทศนิยม > 2 → 422 `INVALID_FORMAT` · เกินเพดาน → 422 `OUT_OF_RANGE` (`T-085`)
    */
-  value?: string | number;
+  value?: string | number | null;
   /**
-   * เกณฑ์ยอดบริจาค (บาท) กติกาเดียวกับ `value` ทุกข้อ (ข้อความ/ตัวเลข · ทศนิยม ≤ 2 · 0 – `SOUVENIR_VALUE_MAX`) — **`POST` ต้องส่ง** ·
+   * เกณฑ์ยอดบริจาค (บาท) รูปแบบ/เพดานเดียวกับ `value` (ข้อความ/ตัวเลข · ทศนิยม ≤ 2 · 0 – `SOUVENIR_VALUE_MAX`) แต่**บังคับ** — **`POST` ต้องส่ง** ·
    * `PATCH` ไม่ส่ง = คงเดิม · ผิด → 422 `details { field: 'donationThreshold', reason: REQUIRED|INVALID_FORMAT|OUT_OF_RANGE }` (`REQ-SVN-015` · `T-099`)
    */
   donationThreshold?: string | number;
