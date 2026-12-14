@@ -1,4 +1,5 @@
 import type { SouvenirCampaignsSummary, SouvenirEligibilityMeta } from './fundraising-souvenirs';
+import type { RecordHistoryChange } from './history';
 import type { ApiMeta } from './response';
 import type { SouvenirReservationFor, SouvenirReservationMeta, SouvenirReservationSummary } from './souvenir-reservation';
 import { formatSequenceCode } from './sequence-code';
@@ -27,6 +28,7 @@ export const StockMovementType = {
   RETURN: 'RETURN',
 } as const;
 export type StockMovementType = (typeof StockMovementType)[keyof typeof StockMovementType];
+export const STOCK_MOVEMENT_TYPES: readonly StockMovementType[] = Object.values(StockMovementType);
 
 /**
  * ชนิดเอกสารอ้างอิงของ movement (`ref_type` VARCHAR(20)) — ทั้งสองค่าอ้างออเดอร์ (`ref_id` = `orders.id` · `refNo` = เลขที่ออเดอร์)
@@ -369,6 +371,73 @@ export interface SouvenirLotView {
   note: string | null;
   createdAt: string;
   updatedAt: string;
+  /**
+   * ที่มาของคงเหลือใน lot (`T-329` · SV-ADR-209 · ส่งเฉพาะ `GET /souvenirs/:id/lots`) — **รับเข้า ± ปรับยอด − ตัดออก = คงเหลือ**
+   * ปรับยอด = Σ `ADJUST` ของ lot · ตัดออก = −Σ (`ISSUE` + `RETURN`) ของ lot (สุทธิหลังคืน) · API เก่า/คำตอบของคำสั่งเขียน = ไม่มี
+   */
+  qtyAdjusted?: number;
+  qtyIssued?: number;
+  /** จำนวนครั้งที่ปรับยอด lot นี้ (นับ movement `ADJUST` · `T-332` · ส่งเฉพาะ `GET /souvenirs/:id/lots`) — API เก่า = ไม่มี */
+  adjustCount?: number;
+}
+
+/**
+ * รับเข้า (สุทธิ) ของ lot ที่หน้าเว็บแสดง (`T-332` · SV-ADR-210) — ปรับยอด = แก้ยอดรับเข้าที่กรอกผิด → **รับเข้า = `qtyReceived` + `qtyAdjusted`** ·
+ * **รับเข้า − ตัดออก = คงเหลือ** · `qtyReceived` ในฐานข้อมูล/API ยังเป็นยอดตอนรับครั้งแรกเหมือนเดิม (ไม่มี migration) · API เก่าไม่ส่งปรับยอด = `qtyReceived` เดิม
+ */
+export function lotNetReceived(lot: Pick<SouvenirLotView, 'qtyReceived' | 'qtyAdjusted'>): number {
+  return lot.qtyReceived + (lot.qtyAdjusted ?? 0) + 0;
+}
+
+// ── ประวัติของ lot (`T-333` · `GET /souvenirs/:id/lots/:lotId/history` · SV-ADR-210) ─────────────────────
+
+/** ชนิดของรายการในประวัติ lot — รับเข้า (สร้าง lot) · ปรับยอด (แก้ยอดรับเข้า) · แก้ข้อมูล lot (เลข lot/วันที่/ต้นทุน/หมดอายุ/หมายเหตุ) */
+export const SouvenirLotHistoryKind = {
+  RECEIVED: 'RECEIVED',
+  ADJUSTED: 'ADJUSTED',
+  UPDATED: 'UPDATED',
+} as const;
+export type SouvenirLotHistoryKind = (typeof SouvenirLotHistoryKind)[keyof typeof SouvenirLotHistoryKind];
+
+/** รายการประวัติ lot ที่ส่งกลับสูงสุดต่อชนิดแหล่ง (สมุดสต็อก / audit) — เกิน = `truncated` */
+export const SOUVENIR_LOT_HISTORY_MAX = 200;
+
+/** 1 รายการในประวัติ lot (ใหม่สุดก่อน) */
+export interface SouvenirLotHistoryEntry {
+  /** `m<id>` = movement ในสมุดสต็อก · `a<id>` = audit log (แก้ข้อมูล lot) */
+  id: string;
+  kind: SouvenirLotHistoryKind;
+  createdAt: string;
+  /** ผู้ทำ — `null` = ระบบ/ไม่ทราบ (เช่น นำเข้าข้อมูล) */
+  actor: { id: string | null; name: string | null };
+  /** RECEIVED = +จำนวนรับ · ADJUSTED = ±จำนวนที่ปรับ · UPDATED = `null` */
+  qty: number | null;
+  /** รับเข้า (สุทธิ) ก่อน/หลังรายการนี้ — นับจากสมุดสต็อกของ lot (RECEIVE + ADJUST) ตามลำดับเวลา · UPDATED = `null` */
+  receivedBefore: number | null;
+  receivedAfter: number | null;
+  /** หมายเหตุ/เหตุผลที่ปรับ (จากสมุดสต็อก) · UPDATED = `null` */
+  note: string | null;
+  /** ช่องที่เปลี่ยน (UPDATED เท่านั้น · ชุดเดียวกับหน้าประวัติของที่ระลึก) */
+  changes: RecordHistoryChange[];
+}
+
+export interface SouvenirLotHistoryView {
+  /** lot ปัจจุบัน (มี `qtyAdjusted` · `qtyIssued` · `adjustCount`) */
+  lot: SouvenirLotView;
+  summary: {
+    /** ยอดรับครั้งแรก (`qty_received`) */
+    initialReceived: number;
+    /** รับเข้า (สุทธิ) ปัจจุบัน = รับครั้งแรก + ปรับยอดรวม */
+    netReceived: number;
+    adjustCount: number;
+    /** ปรับยอดรวม ± */
+    adjustedTotal: number;
+    /** จำนวนครั้งที่แก้ข้อมูล lot */
+    updateCount: number;
+  };
+  entries: SouvenirLotHistoryEntry[];
+  /** มีรายการเกิน `SOUVENIR_LOT_HISTORY_MAX` — แสดงเฉพาะล่าสุด */
+  truncated: boolean;
 }
 
 /** body ของ `POST /souvenirs/:id/lots` — รับเข้า lot ใหม่ → movement `RECEIVE +qty` */
@@ -402,7 +471,24 @@ export interface StockAdjustInput {
   note: string;
 }
 
-/** 1 แถวในสมุดบัญชีสต็อก (`GET /souvenirs/:id/movements?page=` ใหม่สุดก่อน) */
+/** คำค้นประวัติสต็อกยาวสุด (ตัดส่วนเกินทิ้ง · `T-328`) */
+export const STOCK_MOVEMENT_SEARCH_MAX_LENGTH = 100;
+
+/**
+ * ตัวกรองของ `GET /souvenirs/:id/movements` (`T-328` · เจ้าของสั่ง 2026-12-14 #2.1) — ไม่ส่ง = ทุกแถวเหมือนเดิม · ทุกตัวกรองต่อกันด้วย AND
+ * - `q` = เลขที่ออเดอร์ (ของ movement ที่อ้างออเดอร์) · ชื่อผู้ทำ · หมายเหตุ (ไม่สนตัวพิมพ์ · `%`/`_` เป็นตัวอักษรธรรมดา · ตัดหัวท้าย · ยาวสุด `STOCK_MOVEMENT_SEARCH_MAX_LENGTH`)
+ * - `type` = ชนิดเดียวใน `StockMovementType` (รับเข้า · ปรับยอด · ตัดออก · คืนเข้า) — ค่าอื่น 400
+ * - `lotId` = เฉพาะ lot นี้ของสินค้านี้ (id ตัวเลข — ไม่ใช่ของสินค้านี้ = ไม่มีแถว)
+ */
+export interface StockMovementListQuery {
+  page?: number;
+  perPage?: number;
+  q?: string;
+  type?: StockMovementType;
+  lotId?: string;
+}
+
+/** 1 แถวในสมุดบัญชีสต็อก (`GET /souvenirs/:id/movements?page=&q=&type=&lotId=` ใหม่สุดก่อน) */
 export interface StockMovementView {
   id: string;
   souvenirId: string;

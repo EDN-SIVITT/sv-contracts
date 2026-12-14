@@ -168,6 +168,11 @@ export interface LiffSouvenirOfferView {
   untilDate: string | null;
   /** ของชิ้นนี้ในแคมเปญนี้เป็น pre-order (นิยามเดียวกับ `LiffEligibleSouvenirView.preorder`) */
   preorder: boolean;
+  /**
+   * ลำดับการแสดงผลของชิ้นนี้ในแคมเปญนี้ (`fundraising_souvenir_rules.sort_order` · จัดที่ CMS แคมเปญ → ของที่ระลึก · `T-327` · SV-ADR-209) —
+   * หน้าเว็บเรียงการ์ดตามค่านี้เมื่อกรองแคมเปญเดียว · ไม่มี (API รุ่นเก่า) = คงลำดับที่ API ส่งมา
+   */
+  sortOrder?: number;
 }
 
 /** การ์ดในแคตตาล็อก — เฉพาะของ `ACTIVE` ที่ผูกด้วยกฎกับแคมเปญที่เปิดรับ (SV-ADR-104) · `minAmountFrom` = เกณฑ์ต่ำสุดของทุก offer */
@@ -183,7 +188,10 @@ export interface LiffSouvenirCardView {
   preorder: boolean;
 }
 
-/** `campaigns` = แคมเปญที่มีของในแคตตาล็อกอย่างน้อย 1 ชิ้น (ชิปกรอง) · การ์ดเรียงชื่อ → id */
+/**
+ * `campaigns` = แคมเปญที่มีของในแคตตาล็อกอย่างน้อย 1 ชิ้น (ชิปกรอง) · การ์ดเรียงตามลำดับที่จัดใน CMS (`T-327` · SV-ADR-209):
+ * แคมเปญแรก (ลำดับ LINE OA) ที่ของชิ้นนั้นอยู่ → ลำดับในแคมเปญนั้น → ชื่อ → id
+ */
 export interface LiffSouvenirCatalogView {
   donorMode?: LiffDonorMode;
   campaigns: { id: string; name: string; fundName: string }[];

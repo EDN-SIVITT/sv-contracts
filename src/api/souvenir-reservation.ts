@@ -75,13 +75,53 @@ export function reservationTotals(counts: SouvenirReservationCounts, point: Souv
  * สรุปยอดจองของ 1 ของในโหมดปัจจุบัน (`GET /souvenirs` ทุกแถว · `T-323` · SV-ADR-208) — ตัวเลขชุดเดียวกับตาราง ตั้งค่า → ยอดจองของที่ระลึก ·
  * `heldQty` = ตัดสต็อกแล้ว (ออเดอร์ `ORDER_STOCK_HELD_STATUSES` ที่ไม่ลบ) → `stock` (รับเข้ารวม) − `heldQty` = คงเหลือ เสมอ
  */
-export interface SouvenirReservationSummary extends SouvenirReservationTotals {
+export interface SouvenirReservationSummary extends SouvenirReservationTotals, Partial<SouvenirStockSource> {
   heldQty: number;
 }
 
-/** สรุปยอดจองจากตัวเลขดิบ (pure — API list ใช้ · หน้าเว็บอ่านค่าที่ API ส่งมา) */
-export function reservationSummaryOf(counts: SouvenirReservationCounts, point: SouvenirReservationPoint): SouvenirReservationSummary {
-  return { ...reservationTotals(counts, point), heldQty: counts.heldQty };
+/**
+ * ที่มาของสต็อกจากสมุดบัญชี (`T-329` · SV-ADR-209) — ตอบ "รับเข้ารวมมาจากไหน" ให้ตรงกับหน้า lot ·
+ * ปรับยอด = **แก้ยอดรับเข้าที่กรอกผิด** (เจ้าของ 2026-12-14 · `T-332` · SV-ADR-210) → หน้าเว็บแสดง **รับเข้ารวม (สุทธิ) = RECEIVE + ADJUST** และ
+ * **รับเข้ารวม − ตัดสต็อกแล้ว = คงเหลือ** (ตัดสต็อกแล้ว = `heldQty` ของออเดอร์ = −Σ ISSUE/RETURN เมื่อข้อมูลตรงกัน) · ค่าดิบ 2 ช่องยังแยกกันเหมือนเดิม
+ * ⚠️ optional ในทุก view — API รุ่นก่อนไม่ส่ง → หน้าเว็บกลับไปใช้ `stock` (คงเหลือ + ตัดสต็อกแล้ว) แบบเดิม (`stockSourceOf`)
+ */
+export interface SouvenirStockSource {
+  /** รับเข้ารวม = Σ movement `RECEIVE` (= Σ `lot.qty_received` — ไม่เปลี่ยนเมื่อปรับยอด) */
+  receivedQty: number;
+  /** ปรับยอดสุทธิ = Σ movement `ADJUST` (± · ตรวจนับ/เสียหาย/แก้ยอดรับผิด) */
+  adjustedQty: number;
+}
+
+/** สรุปยอดจองจากตัวเลขดิบ (pure — API list ใช้ · หน้าเว็บอ่านค่าที่ API ส่งมา) · แถวมีที่มาของสต็อก = ส่งต่อ */
+export function reservationSummaryOf(
+  counts: SouvenirReservationCounts & Partial<SouvenirStockSource>,
+  point: SouvenirReservationPoint,
+): SouvenirReservationSummary {
+  const summary: SouvenirReservationSummary = { ...reservationTotals(counts, point), heldQty: counts.heldQty };
+  if (counts.receivedQty !== undefined && counts.adjustedQty !== undefined) {
+    summary.receivedQty = counts.receivedQty;
+    summary.adjustedQty = counts.adjustedQty;
+  }
+  return summary;
+}
+
+/** ตัวเลข "รับเข้ารวม" ที่หน้าเว็บแสดง + สมการตรวจสอบ (pure · `T-329` → `T-332`/`T-334` รับเข้าสุทธิ) */
+export interface SouvenirStockSourceDisplay {
+  /** รับเข้ารวม (สุทธิ) — มีที่มา = Σ RECEIVE + Σ ADJUST (ปรับยอด = แก้ยอดรับเข้า · SV-ADR-210) · ไม่มี (API เก่า) = `stock` เดิม */
+  received: number;
+  /** ปรับยอดสุทธิที่**รวมอยู่ในรับเข้าแล้ว** (ไว้อธิบายใน tooltip — ไม่แสดงเป็นบรรทัดแยก) · `null` = API ไม่ส่ง */
+  adjusted: number | null;
+  /** รับเข้ารวม (สุทธิ) − ตัดสต็อกแล้ว ตรงกับคงเหลือ — `false` = ข้อมูลไม่ลงตัว (หน้า view มีจุดตรวจละเอียด) · ไม่มีที่มา = `true` เสมอ */
+  balanced: boolean;
+}
+
+export function stockSourceOf(
+  source: Partial<SouvenirStockSource> & { stock: number; heldQty: number },
+  onHand: number,
+): SouvenirStockSourceDisplay {
+  if (source.receivedQty === undefined || source.adjustedQty === undefined) return { received: source.stock, adjusted: null, balanced: true };
+  const received = source.receivedQty + source.adjustedQty + 0; // `+ 0` กัน -0
+  return { received, adjusted: source.adjustedQty, balanced: received - source.heldQty === onHand };
 }
 
 /** ระดับของ "จองได้" — `OVER` จองเกินสต็อก · `FULL` จองเต็ม (= หมดชั่วคราวบนหน้า LINE OA) · `OK` ยังจองได้ */
@@ -98,7 +138,7 @@ export function reservationLevelOf(reservable: number): SouvenirReservationLevel
 }
 
 /** แถวตัวอย่างผลกระทบในหน้าตั้งค่า — ของที่ไม่ถูกลบทุกชิ้น (รวมระงับ) */
-export interface SouvenirReservationPreviewRow extends SouvenirReservationCounts {
+export interface SouvenirReservationPreviewRow extends SouvenirReservationCounts, Partial<SouvenirStockSource> {
   id: string;
   code: string;
   name: string;

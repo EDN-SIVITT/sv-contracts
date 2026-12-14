@@ -403,6 +403,7 @@ export interface SouvenirCampaignUsageView {
 // - `PATCH /campaigns/:id/souvenirs/:souvenirId` `CampaignSouvenirUpdateInput` → `CampaignSouvenirItemView`
 // - `DELETE /campaigns/:id/souvenirs/:souvenirId` → `CampaignSouvenirsView` (คืนที่จองเหลือ · แถวจัดสรรที่ใช้แล้วคงไว้เป็นประวัติ)
 // - `PATCH /campaigns/:id/souvenir-mode` `CampaignSouvenirModeInput` → `CampaignSouvenirsView`
+// - `PUT /campaigns/:id/souvenirs/order` `CampaignSouvenirOrderInput` → `CampaignSouvenirsView` (จัดลำดับการแสดงผล · `T-327` · SV-ADR-209 — ลำดับเดียวกับหน้า LINE OA)
 // - `GET /campaigns/:id/souvenirs/history?souvenirId=&page=&perPage=` → `CampaignSouvenirHistoryEntry[]` + meta (เหตุการณ์ + ledger จอง เรียงเวลาใหม่ก่อน)
 // - `GET /campaigns/:id/souvenirs/:souvenirId/ledger?kind=&page=&perPage=` → `CampaignStockLedgerView` (สมุดสต็อกแคมเปญ · `SV-CR-022` §1 · `T-207` · SV-ADR-153)
 
@@ -421,6 +422,8 @@ export const CampaignSouvenirChangeField = {
   STATUS: 'status',
   STOCK_MODE: 'stockMode',
   MODE: 'mode',
+  /** ลำดับการแสดงผล (เลขลำดับเริ่ม 1 · `T-327`) — เหตุการณ์ `UPDATED` ของทุกของที่ตำแหน่งเปลี่ยน */
+  SORT_ORDER: 'sortOrder',
 } as const;
 export type CampaignSouvenirChangeField = (typeof CampaignSouvenirChangeField)[keyof typeof CampaignSouvenirChangeField];
 
@@ -459,7 +462,7 @@ export interface CampaignSouvenirStockView {
   available: number;
 }
 
-/** 1 แถวของ list (เรียง `sort_order, id` = ลำดับที่เพิ่ม) */
+/** 1 แถวของ list (เรียง `sort_order, id` = ลำดับการแสดงผล — ค่าเริ่ม = ลำดับที่เพิ่ม · จัดใหม่ได้ด้วย `PUT …/souvenirs/order`) */
 export interface CampaignSouvenirItemView {
   /** id ของแถว (`fundraising_souvenir_rules.id`) */
   id: string;
@@ -484,6 +487,15 @@ export interface CampaignSouvenirsView {
 /** แถวต่อแคมเปญไม่เกิน `SOUVENIR_RULES_MAX` (เพิ่มเกิน → 422 `{ field: 'souvenirIds', reason: 'TOO_MANY', max }`) */
 export interface CampaignSouvenirsAddInput {
   /** 1…`SOUVENIR_RULES_MAX` id ไม่ซ้ำ · ของต้อง `ACTIVE` ไม่ลบ (ไม่งั้น 422 `souvenirIds.N` `NOT_FOUND` / `SUSPENDED`) · ที่อยู่ในแคมเปญแล้ว = ข้าม (ไม่ error) */
+  souvenirIds: string[];
+}
+
+/**
+ * body ของ `PUT /campaigns/:id/souvenirs/order` (`T-327` · SV-ADR-209) — id ของ **ทุกของในแคมเปญ** เรียงตามลำดับที่ต้องการ (บนสุดก่อน) ·
+ * ไม่ครบ/เกิน/ซ้ำ (มีคนเพิ่ม/ลบระหว่างจัด) → 422 `{ field: 'souvenirIds', reason: 'STALE' }` (หน้าเว็บโหลดใหม่) · ลำดับเดิม = 200 ไม่เขียน (ไม่บันทึก audit) ·
+ * มีผลทันทีกับหน้า LINE OA: ขั้นเลือกของของ "แจ้งการบริจาค" + แคตตาล็อกของที่ระลึก (ภายในแคมเปญ · ข้ามแคมเปญเรียงตามลำดับแคมเปญของ LINE OA)
+ */
+export interface CampaignSouvenirOrderInput {
   souvenirIds: string[];
 }
 
