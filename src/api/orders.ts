@@ -405,6 +405,9 @@ export const OrderSort = {
   CREATED_ASC: 'created_asc',
   DONOR_NAME_ASC: 'donor_name_asc',
   DONOR_NAME_DESC: 'donor_name_desc',
+  /** จำนวนของที่ระลึกในใบ (Σ `order_items.qty`) มาก→น้อย / น้อย→มาก — ค่าเท่ากัน = สร้างล่าสุดก่อน (`T-322`) */
+  SOUVENIR_QTY_DESC: 'souvenir_qty_desc',
+  SOUVENIR_QTY_ASC: 'souvenir_qty_asc',
 } as const;
 export type OrderSort = (typeof OrderSort)[keyof typeof OrderSort];
 /** ลำดับตัวเลือกใน dropdown "เรียงตาม" (ตัวแรก = ค่าเริ่มต้น) */

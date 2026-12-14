@@ -128,6 +128,11 @@ export const SettingKey = {
   SOUVENIR_CODE_PREFIX: 'souvenir.codePrefix',
   /** จำนวนหลักขั้นต่ำของเลขลำดับรหัสของที่ระลึก 1–12 — `REQ-SET-039` · ค่าเริ่มต้น 4 (`SVN0001`) · รหัสที่ออกแล้วไม่เปลี่ยน */
   SOUVENIR_CODE_DIGITS: 'souvenir.codeDigits',
+  /**
+   * จุดเริ่มนับยอดจองของที่ระลึก (`SouvenirReservationPoint` · `T-318` · SV-ADR-207) — ไม่มีแถว (ยังไม่รัน `0074`) / ค่านอกชุด = `DONATION_CREATED` ·
+   * หน้าตั้งค่าของตัวเอง (`/settings/souvenir-reservation` · `GET|PUT /settings/souvenir/reservation`) — ฟอร์มทั่วไปของหมวด souvenir ไม่แสดง
+   */
+  SOUVENIR_RESERVATION_POINT: 'souvenir.reservationPoint',
   /** คำนำหน้าเลขที่ออเดอร์ 0–10 ตัว (ว่างได้) — `REQ-SET-040` · ค่าเริ่มต้น `ORD` */
   ORDER_NO_PREFIX: 'order.noPrefix',
   /** จำนวนหลักขั้นต่ำของเลขลำดับออเดอร์ 1–12 — `REQ-SET-040` · ค่าเริ่มต้น 6 (`ORD000001`) */
@@ -280,6 +285,32 @@ export type ChatLineReadReceiptMode = (typeof ChatLineReadReceiptMode)[keyof typ
 export const CHAT_LINE_READ_RECEIPT_MODES: readonly ChatLineReadReceiptMode[] = Object.values(ChatLineReadReceiptMode);
 
 /**
+ * จุดเริ่มนับ "ยอดจอง" ของที่ระลึก (`souvenir.reservationPoint` · `T-318` · SV-ADR-207) — อยู่ไฟล์นี้เพราะ `SETTING_STRING_RULES` ใช้ตอนโหลดโมดูล
+ * (สมการ/ตัวช่วยอยู่ `./souvenir-reservation.ts`) · ยอดจองนับจาก "ของที่ยังไม่ตัดสต็อก" ตามจุดที่เลือก + ออเดอร์ที่ตัดสต็อกแล้ว (ไม่นับปฏิเสธ/ยกเลิก/ลบ):
+ * - `DONATION_CREATED` — ตั้งแต่มีรายการบริจาค (รอการยืนยัน · ยืนยันแล้ว · ออกออเดอร์แล้ว) — **ค่าเริ่มต้น** (= พฤติกรรมเดิมของหน้า LINE OA)
+ * - `DONATION_CONFIRMED` — ตั้งแต่ยืนยันรายการบริจาค (รอการยืนยันยังไม่นับ)
+ * - `ORDER_CREATED` — ตั้งแต่ออกออเดอร์ (ออเดอร์รอยืนยันขึ้นไป)
+ * - `ORDER_CONFIRMED` — ตั้งแต่ยืนยันออเดอร์ (= ยอดที่ตัดสต็อกจริง)
+ */
+export const SouvenirReservationPoint = {
+  DONATION_CREATED: 'DONATION_CREATED',
+  DONATION_CONFIRMED: 'DONATION_CONFIRMED',
+  ORDER_CREATED: 'ORDER_CREATED',
+  ORDER_CONFIRMED: 'ORDER_CONFIRMED',
+} as const;
+export type SouvenirReservationPoint = (typeof SouvenirReservationPoint)[keyof typeof SouvenirReservationPoint];
+/** ลำดับตัวเลือกในหน้าตั้งค่า (เข้มงวด → หลวม) */
+export const SOUVENIR_RESERVATION_POINTS: readonly SouvenirReservationPoint[] = Object.values(SouvenirReservationPoint);
+export const SOUVENIR_RESERVATION_POINT_DEFAULT: SouvenirReservationPoint = SouvenirReservationPoint.DONATION_CREATED;
+
+/** ค่าที่อ่านจาก DB → โหมด (ไม่มีแถว/ค่าเสีย = ค่าเริ่มต้น) */
+export function readSouvenirReservationPoint(value: unknown): SouvenirReservationPoint {
+  return typeof value === 'string' && (SOUVENIR_RESERVATION_POINTS as readonly string[]).includes(value)
+    ? (value as SouvenirReservationPoint)
+    : SOUVENIR_RESERVATION_POINT_DEFAULT;
+}
+
+/**
  * อายุขั้นต่ำของ audit log ที่ปุ่มลบจะแตะได้ — REQ-LOG-005 · ADR-024 (คำตอบของ HST `Q-022`)
  * เจ้าของงานกำหนดว่า "90 วันเป็นค่าเริ่มต้น ปรับได้ในเมนูตั้งค่า แต่ห้ามต่ำกว่า 30 วัน"
  * ค่านี้เป็นเพดานล่างที่ทั้ง UI, การบันทึกค่า และตอนอ่านค่าไปใช้ ต้องบังคับเหมือนกัน
@@ -420,6 +451,8 @@ export const SETTING_STRING_RULES: Readonly<Record<string, SettingStringRule>> =
   [SettingKey.SMS_SENDER_ID]: { required: false, maxChars: 100, pattern: /^[A-Za-z0-9._:-]*$/ },
   // SV-CR-004 ข้อ 2.4 — คำนำหน้ารหัส/เลขที่ ใช้กฎเดียวกับรหัสผู้บริจาค (พิมพ์บนใบแปะหน้า/บาร์โค้ด Code 128 → ASCII เท่านั้น)
   [SettingKey.SOUVENIR_CODE_PREFIX]: { required: false, maxChars: 10, pattern: /^[A-Za-z0-9_-]*$/ },
+  // SV-ADR-207 — จุดเริ่มนับยอดจอง (หน้าตั้งค่าใช้ `PUT /settings/souvenir/reservation` · PATCH หมวดก็ตรวจชุดเดียวกัน)
+  [SettingKey.SOUVENIR_RESERVATION_POINT]: { required: true, maxChars: 30, allowedValues: SOUVENIR_RESERVATION_POINTS },
   [SettingKey.ORDER_NO_PREFIX]: { required: false, maxChars: 10, pattern: /^[A-Za-z0-9_-]*$/ },
   [SettingKey.DONATION_NO_PREFIX]: { required: false, maxChars: 10, pattern: /^[A-Za-z0-9_-]*$/ },
   // SV-ADR-194 — ข้อความแจ้งผู้บริจาคเรื่องการเข้ามารับเอง (ว่าง = ไม่แสดงประกาศ) · เท่า `PICKUP_NOTICE_MAX_LENGTH`

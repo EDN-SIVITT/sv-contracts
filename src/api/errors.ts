@@ -300,6 +300,11 @@ export const ErrorCode = {
   DONATION_RECIPIENT_ADDRESS_REQUIRED: 'DONATION_RECIPIENT_ADDRESS_REQUIRED',
   /** แจ้งบริจาคจาก LINE OA: ของที่เลือกพร้อมส่งไม่พอในบริบทนั้น (คงเหลือ/โควตาแคมเปญ) — 422 `details { souvenirId, name, requested, available }` (CMS ไม่ใช้กฎนี้) */
   DONATION_SOUVENIR_OUT_OF_STOCK: 'DONATION_SOUVENIR_OUT_OF_STOCK',
+  /**
+   * บันทึกแล้วยอดจองของที่ระลึกเกินที่จองได้ (`T-319` · SV-ADR-207 · ตามจุดเริ่มนับใน ตั้งค่า → ยอดจองของที่ระลึก) — CMS: รายการบริจาค/ออเดอร์ที่**เพิ่ม**ยอดจอง ·
+   * 422 `details { souvenirId, name, requested, available, point }` (`requested` = ยอดจองที่เพิ่มขึ้น · `available` = จองได้ก่อนบันทึก ≥ 0) · ไม่เพิ่มยอดจอง = ไม่ตรวจ
+   */
+  SOUVENIR_RESERVATION_EXCEEDED: 'SOUVENIR_RESERVATION_EXCEEDED',
   /** ให้/แก้คะแนนออเดอร์ที่ไม่อยู่ในสถานะ "รับสินค้าแล้ว" (ยังไม่รับ · หรือ `COMPLETED` = คะแนนถูกล็อก · SV-ADR-149) — 409 `details { status }` */
   ORDER_RATING_NOT_ALLOWED: 'ORDER_RATING_NOT_ALLOWED',
   // ── ลิงก์แชร์รายการให้ผู้บริจาค (`SV-CR-016` §7 · SV-ADR-125 · `T-177`) — เปิดลิงก์ไม่พบ/ไม่ใช่เจ้าของ = `NOT_FOUND` เดียวกัน ──

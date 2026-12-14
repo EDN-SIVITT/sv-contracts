@@ -1,5 +1,7 @@
 import { DonationStatus } from './donations';
 import { OrderStatus } from './orders';
+import type { SouvenirReservationPoint } from './settings';
+import type { SouvenirReservationCounts, SouvenirReservationTotals } from './souvenir-reservation';
 
 /**
  * สรุปการใช้ของที่ระลึก + ตรวจความถูกต้องของสต็อก — `GET /souvenirs/:id/usage` (`T-314` · FT-15 `REQ-SVN-021` · SV-ADR-206)
@@ -166,4 +168,12 @@ export interface SouvenirUsageView {
   /** ใหม่สุดก่อน (id ออเดอร์มาก → น้อย) · ≤ `SOUVENIR_USAGE_MISMATCH_LIMIT` */
   orderMismatches: SouvenirUsageOrderMismatch[];
   orderMismatchCount: number;
+  /** ยอดจองตามจุดเริ่มนับปัจจุบัน (`T-320` · SV-ADR-207) — API ก่อน `T-320` ไม่ส่ง (หน้าเว็บซ่อนกลุ่มนี้) */
+  reservation?: SouvenirUsageReservation;
+}
+
+/** ยอดจองของของชิ้นนี้ในโหมดปัจจุบัน = `reservationTotals(counts, point)` · ภาพรวมทั้งระบบ (ไม่แยกแคมเปญ/โควตา) */
+export interface SouvenirUsageReservation extends SouvenirReservationTotals {
+  point: SouvenirReservationPoint;
+  counts: SouvenirReservationCounts;
 }

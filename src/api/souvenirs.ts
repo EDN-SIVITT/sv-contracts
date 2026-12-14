@@ -1,5 +1,6 @@
 import type { SouvenirCampaignsSummary, SouvenirEligibilityMeta } from './fundraising-souvenirs';
 import type { ApiMeta } from './response';
+import type { SouvenirReservationFor, SouvenirReservationMeta } from './souvenir-reservation';
 import { formatSequenceCode } from './sequence-code';
 
 /**
@@ -195,11 +196,17 @@ export interface SouvenirListQuery {
   eligibleFundId?: string;
   eligibleCampaignId?: string;
   eligibleDate?: string;
+  /**
+   * picker ขอ "จองได้" ต่อของ (`T-320` · SV-ADR-207) — `DONATION` (บริบท = `eligibleCampaignId` · ไม่ส่ง = ไม่มีแคมเปญ) · `ORDER` (ไม่มีแคมเปญ) ·
+   * ส่ง = เติม `reservable` + `meta.reservation` · ไม่ส่ง = เดิม (`reservable: null`)
+   */
+  reservationFor?: SouvenirReservationFor;
 }
 
-/** meta ของ `GET /souvenirs` — `eligibility` มีเมื่อส่ง `eligible*` มา (`T-132`) */
+/** meta ของ `GET /souvenirs` — `eligibility` มีเมื่อส่ง `eligible*` มา (`T-132`) · `reservation` มีเมื่อส่ง `reservationFor` (`T-320`) */
 export interface SouvenirListMeta extends ApiMeta {
   eligibility?: SouvenirEligibilityMeta;
+  reservation?: SouvenirReservationMeta;
 }
 
 /** แถวในหน้า list (`GET /souvenirs`) */
@@ -236,6 +243,11 @@ export interface SouvenirListItemView {
   eligibleThreshold: string | null;
   /** ที่แคมเปญยังใช้ได้ (นโยบาย `ALLOCATED` · `T-133`) · อื่น ๆ = `null` */
   campaignAvailable: number | null;
+  /**
+   * จองได้ในบริบทของ picker (`reservationFor` · `T-320`) = สมการเดียวกับหน้า LINE OA (ตามจุดเริ่มนับยอดจอง · หักยอดจองทุกบริบท + โควตาแคมเปญอื่น) ≥ 0 ·
+   * ไม่ส่ง `reservationFor` = `null`
+   */
+  reservable: number | null;
   /** จัดสรรค้าง Σ remaining ทุกแคมเปญ (SV-ADR-092) · ไม่มีแถวจัดสรร = 0 — SQL กลาง `ALLOCATED_REMAINING_SQL` (`T-142`) */
   allocatedRemaining: number;
   /**
@@ -251,7 +263,7 @@ export interface SouvenirListItemView {
  * ช่องของ list ที่คำนวณต่อหน้า (บริบท picker · ยอดจัดสรร · แคมเปญที่เกี่ยวข้อง) — หน้า view ไม่มี
  * (ยอดจัดสรรของสินค้าอยู่ที่ `GET /souvenirs/:id/allocations` · แคมเปญที่ `GET /souvenirs/:id/campaigns`)
  */
-type SouvenirListOnlyField = 'eligibleThreshold' | 'campaignAvailable' | 'allocatedRemaining' | 'shortage' | 'campaigns';
+type SouvenirListOnlyField = 'eligibleThreshold' | 'campaignAvailable' | 'reservable' | 'allocatedRemaining' | 'shortage' | 'campaigns';
 
 /** หน้า view (`GET /souvenirs/:id`) — ไม่มีบริบทของ picker (`eligibleThreshold` / `campaignAvailable` อยู่เฉพาะ list) · ยอดจัดสรรดู `GET /souvenirs/:id/allocations` */
 export interface SouvenirView extends Omit<SouvenirListItemView, SouvenirListOnlyField> {

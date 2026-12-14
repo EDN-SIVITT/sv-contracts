@@ -388,6 +388,9 @@ export const DonationSort = {
   DONATION_DATE_DESC: 'donation_date_desc',
   DONOR_NAME_ASC: 'donor_name_asc',
   DONOR_NAME_DESC: 'donor_name_desc',
+  /** จำนวนของที่ระลึก (Σ ชิ้น · `souvenir_total_qty`) มาก→น้อย / น้อย→มาก — ค่าเท่ากัน = บันทึกล่าสุดก่อน (`T-321`) */
+  SOUVENIR_QTY_DESC: 'souvenir_qty_desc',
+  SOUVENIR_QTY_ASC: 'souvenir_qty_asc',
 } as const;
 export type DonationSort = (typeof DonationSort)[keyof typeof DonationSort];
 /** ลำดับตัวเลือกใน dropdown "เรียงตาม" (ตัวแรก = ค่าเริ่มต้น) */
