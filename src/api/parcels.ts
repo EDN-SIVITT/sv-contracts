@@ -239,6 +239,7 @@ export const PARCEL_IMPORT_SORT_DEFAULT: ParcelImportSort = ParcelImportSort.IMP
 
 /** query ของ `GET /parcel-imports` — `q` ค้นชื่อไฟล์ + หมายเหตุ */
 export interface ParcelImportListQuery {
+  /** ชื่อไฟล์/หมายเหตุ · `12` หรือ `#12` = รหัสชุดด้วย (`SV-CR-037` §4) */
   q?: string;
   carrier?: ParcelCarrier;
   format?: ParcelImportFormat;
@@ -327,6 +328,8 @@ export interface ParcelOrderRef {
   orderNo: string;
   status: OrderStatus;
   recipientName: string;
+  /** จำนวนพัสดุ (ยังไม่ลบ) ที่ผูกออเดอร์นี้ รวมชิ้นนี้ — ≥ 2 = ตารางแสดง `ORD-… (2)` (`SV-CR-037` §1 · `T-342`) */
+  parcelCount: number;
 }
 
 /** พัสดุ 1 ชิ้นในชุด — เรียง `row_no` */
@@ -343,6 +346,8 @@ export interface ParcelView {
   order: ParcelOrderRef | null;
   linkedAt: string | null;
   linkedBy: DonationActorView | null;
+  /** ขนส่งของชุดนำเข้า (`SV-CR-037` · `T-342` — หน้ารายการพัสดุทั้งหมดใช้ทำลิงก์ติดตามต่อแถว) */
+  carrier: ParcelCarrier;
 }
 
 /** จำนวนต่อแท็บตามตัวกรองเดียวกับ list **ยกเว้น `link`** */
@@ -399,10 +404,15 @@ export interface ParcelOrderCandidate {
   match: { firstName: ParcelNameMatch; postcode: boolean };
 }
 
-/** `POST /parcels/:id/link` — ออเดอร์มีพัสดุอื่นแล้ว + ไม่ส่ง `confirmAdditional: true` → 409 `PARCEL_ORDER_HAS_PARCEL { trackingNos }` */
+/**
+ * `POST /parcels/:id/link` — ออเดอร์มีพัสดุอื่นแล้ว + ไม่ส่ง `confirmAdditional: true` → 409 `PARCEL_ORDER_HAS_PARCEL { trackingNos }` ·
+ * `replaceOrderId` (`SV-CR-037` §3 · `T-342`) = **ย้ายผูก**: พัสดุต้องผูกใบนี้อยู่ (ไม่ตรง/ไม่ได้ผูก = 409 `PARCEL_ALREADY_LINKED` / `PARCEL_NOT_LINKED`) →
+ * transaction เดียว เลิกผูกใบเดิม (คืนค่าตาม SV-ADR-213) แล้วผูกใบใหม่ · `orderId` = ใบเดิม = 422
+ */
 export interface ParcelLinkInput {
   orderId: string;
   confirmAdditional?: boolean;
+  replaceOrderId?: string;
 }
 
 /** `POST /parcels/bulk-delete` */
@@ -436,4 +446,85 @@ export interface LiffOrderParcelView {
   trackingNo: string;
   carrier: ParcelCarrier;
   postedAt: string;
+}
+
+// ── เมนู "จัดการพัสดุ" (`SV-CR-037` · SV-ADR-216/217 · `T-342`) ─────────────────────────────────
+
+/** ลำดับของ `GET /parcels` (รายการพัสดุทั้งหมด) — ค่าเริ่ม ฝากส่งล่าสุด */
+export const ParcelSort = {
+  POSTED_DESC: 'POSTED_DESC',
+  POSTED_ASC: 'POSTED_ASC',
+  IMPORTED_DESC: 'IMPORTED_DESC',
+  TRACKING_ASC: 'TRACKING_ASC',
+} as const;
+export type ParcelSort = (typeof ParcelSort)[keyof typeof ParcelSort];
+export const PARCEL_SORTS = Object.values(ParcelSort) as readonly ParcelSort[];
+export const PARCEL_SORT_DEFAULT: ParcelSort = ParcelSort.POSTED_DESC;
+
+/**
+ * query ของ `GET /parcels` + `GET /parcels/ids` — พัสดุทุกชุดที่ยังไม่ลบ · `q` = เลขพัสดุ/ชื่อผู้รับ/รหัสไปรษณีย์/เลขออเดอร์ ·
+ * `dateFrom`/`dateTo` = วันฝากส่ง `YYYY-MM-DD` (เวลาไทย · รวมวันปลาย) · `importId` = เฉพาะชุดนั้น · `counts` ตามตัวกรองทั้งหมดยกเว้น `link`
+ */
+export interface ParcelAllListQuery extends ParcelListQuery {
+  carrier?: ParcelCarrier;
+  dateFrom?: string;
+  dateTo?: string;
+  importId?: string;
+  sort?: ParcelSort;
+}
+
+/** ids ของรายการเพื่อไล่ ‹ › ใน popup ผูก (snapshot ตอนเปิด) — ลำดับเดียวกับ list · เกิน `PARCEL_NAV_IDS_MAX` = ตัด + `truncated` */
+export const PARCEL_NAV_IDS_MAX = 5000;
+export interface ParcelIdsResponse {
+  ids: string[];
+  total: number;
+  truncated: boolean;
+}
+
+/** `GET /parcels/lookup` ฝั่งออเดอร์ — แนะนำ ≤ 5 (ยังไม่ผูก + ชื่อต้น + รหัสไปรษณีย์ตรง · ใหม่ก่อน) · ค้นหา ≤ 20 (q ≥ 2 ตัว · ที่ผูกออเดอร์อื่นอยู่ท้าย) */
+export const PARCEL_LOOKUP_SUGGESTIONS_MAX = 5;
+export const PARCEL_LOOKUP_SEARCH_MAX = 20;
+
+/**
+ * query ของ `GET /parcels/lookup` (parcels READ_ONLY + orders READ_ONLY) — `orderId` = ออเดอร์ที่กำลังแก้ (ชิ้นที่ผูกใบนี้ = `linkedHere`) ·
+ * `name`/`postcode` = ผู้รับตามฟอร์ม (ไม่ส่ง + มี `orderId` = ใช้ของออเดอร์) · มี `q` = โหมดค้นหา · ไม่มี = โหมดแนะนำ
+ */
+export interface ParcelLookupQuery {
+  orderId?: string;
+  name?: string;
+  postcode?: string;
+  q?: string;
+}
+
+/** สถานะของพัสดุเทียบกับออเดอร์ที่กำลังแก้ — `LINKED_OTHER` = เลือกไม่ได้ (1 พัสดุ = 1 ออเดอร์) */
+export const ParcelLookupState = {
+  AVAILABLE: 'AVAILABLE',
+  LINKED_HERE: 'LINKED_HERE',
+  LINKED_OTHER: 'LINKED_OTHER',
+} as const;
+export type ParcelLookupState = (typeof ParcelLookupState)[keyof typeof ParcelLookupState];
+
+export interface ParcelLookupRow {
+  id: string;
+  importId: string;
+  carrier: ParcelCarrier;
+  trackingNo: string;
+  recipientName: string;
+  postcode: string;
+  weightKg: string;
+  serviceFee: string;
+  postedAt: string;
+  state: ParcelLookupState;
+  /** ออเดอร์ที่ผูกอยู่ (`LINKED_HERE` / `LINKED_OTHER`) */
+  order: { id: string; orderNo: string } | null;
+  match: { firstName: ParcelNameMatch; postcode: boolean };
+}
+
+export interface ParcelLookupResponse {
+  /** ชิ้นที่ผูกออเดอร์นี้อยู่แล้ว (มี `orderId`) — แสดงบนสุด */
+  linkedHere: ParcelLookupRow[];
+  /** โหมดแนะนำ (ไม่มี `q`) */
+  suggestions: ParcelLookupRow[];
+  /** โหมดค้นหา (มี `q`) — `AVAILABLE` → `LINKED_HERE` → `LINKED_OTHER` */
+  results: ParcelLookupRow[];
 }

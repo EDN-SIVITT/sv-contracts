@@ -687,6 +687,12 @@ export interface OrderCreateInput {
   /** อ้างอิงรายการบริจาค (`T-117`) — กติกาเดียวกับ `OrderUpdateInput.sourceDonationId` */
   sourceDonationId?: string;
   confirm?: boolean;
+  /**
+   * เชื่อมข้อมูลพัสดุ (`SV-CR-037` §6 · SV-ADR-216) — id พัสดุจาก `GET /parcels/lookup` · transaction เดียวกับคำขอนี้: ผูกพัสดุ + เลขพัสดุ/ขนส่งของออเดอร์ = ของพัสดุ (ทับค่าเดิม) ·
+   * ต้องมีสิทธิ์ `parcels` ≥ MAINTAIN (403) · ส่งคู่ `trackingNo`/`carrierId` = 422 `{ field: 'parcelId', reason: 'CONFLICT' }` ·
+   * ไม่ `confirm` (ร่าง) = ผูกไม่ได้ → 409 `PARCEL_ORDER_NOT_LINKABLE` · ออเดอร์หลังเขียนผูกไม่ได้ (รับเอง/…) = 409 `PARCEL_ORDER_NOT_LINKABLE` · พัสดุผูกออเดอร์อื่น = 409 `PARCEL_ALREADY_LINKED` · ไม่พบ = 404 `PARCEL_NOT_FOUND`
+   */
+  parcelId?: string;
 }
 
 /**
@@ -717,6 +723,12 @@ export interface OrderUpdateInput {
    * ของที่ระลึกของออเดอร์ = `items` ที่ส่งมา (ไม่บังคับให้เท่ารายการบริจาค) · ยอด/วันที่/หมายเหตุสลิปส่งเองไม่ได้ → 422 `{ field, reason: 'FROM_DONATION_ONLY' }`
    */
   sourceDonationId?: string;
+  /**
+   * เชื่อมข้อมูลพัสดุ (ส่วน `shipping` · `SV-CR-037` §6 · SV-ADR-216) — id พัสดุจาก `GET /parcels/lookup` · transaction เดียวกับคำขอนี้: ผูกพัสดุ + เลขพัสดุ/ขนส่งของออเดอร์ = ของพัสดุ (ทับค่าเดิม) ·
+   * ต้องมีสิทธิ์ `parcels` ≥ MAINTAIN (403) · ส่งคู่ `trackingNo`/`carrierId` = 422 `{ field: 'parcelId', reason: 'CONFLICT' }` ·
+   * ออเดอร์หลังเขียนผูกไม่ได้ (ร่าง/รับเอง/…) = 409 `PARCEL_ORDER_NOT_LINKABLE` · พัสดุผูกออเดอร์อื่น = 409 `PARCEL_ALREADY_LINKED` · ไม่พบ = 404 `PARCEL_NOT_FOUND`
+   */
+  parcelId?: string;
 }
 
 /**
@@ -734,6 +746,12 @@ export interface OrderStatusChangeInput {
   carrierId?: string | null;
   /** ใช้ได้เมื่อ `status` ∈ `ORDER_SHIPPING_INPUT_STATUSES` · `''` = ล้าง · สถานะอื่นส่งมา → 422 `{ field: 'trackingNo', reason: 'STATUS_MISMATCH' }` */
   trackingNo?: string;
+  /**
+   * เชื่อมข้อมูลพัสดุ (ปลายทางต้องอยู่ใน `ORDER_SHIPPING_INPUT_STATUSES` · อื่น 422 `STATUS_MISMATCH` · `SV-CR-037` §6 · SV-ADR-216) — id พัสดุจาก `GET /parcels/lookup` · transaction เดียวกับคำขอนี้: ผูกพัสดุ + เลขพัสดุ/ขนส่งของออเดอร์ = ของพัสดุ (ทับค่าเดิม) ·
+   * ต้องมีสิทธิ์ `parcels` ≥ MAINTAIN (403) · ส่งคู่ `trackingNo`/`carrierId` = 422 `{ field: 'parcelId', reason: 'CONFLICT' }` ·
+   * ออเดอร์หลังเขียนผูกไม่ได้ (ร่าง/รับเอง/…) = 409 `PARCEL_ORDER_NOT_LINKABLE` · พัสดุผูกออเดอร์อื่น = 409 `PARCEL_ALREADY_LINKED` · ไม่พบ = 404 `PARCEL_NOT_FOUND`
+   */
+  parcelId?: string;
 }
 
 /** body ของ `POST /orders/:id/ship` (ทางลัดของ `/status` → `SHIPPED`) — ไม่บังคับเลขพัสดุ (ส่งเองได้) */
