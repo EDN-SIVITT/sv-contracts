@@ -22,6 +22,8 @@ export const RECORD_HISTORY_MENUS = [
   PermissionSubject.DONORS,
   // ข่าวสาร (`SV-CR-025` §3 · `T-224` · SV-ADR-163) — หน้าเว็บอยู่ใต้ `/content/news` (`NEWS_CMS_PATH` ไม่ใช่ `/${menu}`)
   PermissionSubject.NEWS,
+  // ข้อมูลพัสดุ (`SV-CR-036` §7 · SV-ADR-214) — record = ชุดนำเข้า (รวมเหตุการณ์ของพัสดุในชุด) · หน้าเว็บอยู่ใต้ `/orders/parcels` · ตัวแปลง entry = `T-337`
+  PermissionSubject.PARCELS,
 ] as const;
 export type RecordHistoryMenu = (typeof RECORD_HISTORY_MENUS)[number];
 
@@ -62,6 +64,13 @@ export const RecordHistoryEvent = {
   /** ผู้รับให้คะแนนความพึงพอใจครั้งแรก / แก้คะแนนทาง LINE OA (entity `order_rating` · ช่อง `rating` `comment` · `T-153`) */
   RATING_ADDED: 'RATING_ADDED',
   RATING_UPDATED: 'RATING_UPDATED',
+  /** นำเข้าชุดพัสดุ (`summary.count` = จำนวนพัสดุ · `summary.ref` = ชื่อไฟล์ · `SV-CR-036` §7) */
+  PARCELS_IMPORTED: 'PARCELS_IMPORTED',
+  /** ผูก/เลิกผูกพัสดุกับออเดอร์ (`summary.ref` = เลขออเดอร์ ฝั่งพัสดุ · เลขพัสดุ ฝั่งออเดอร์ · entity `parcel` / `order_parcel`) */
+  PARCEL_LINKED: 'PARCEL_LINKED',
+  PARCEL_UNLINKED: 'PARCEL_UNLINKED',
+  /** ลบพัสดุ (`summary.count` + `summary.related` = เลขพัสดุ ≤ `RECORD_HISTORY_RELATED_MAX`) */
+  PARCELS_DELETED: 'PARCELS_DELETED',
 } as const;
 export type RecordHistoryEvent = (typeof RecordHistoryEvent)[keyof typeof RecordHistoryEvent];
 
@@ -99,6 +108,10 @@ export const RECORD_HISTORY_FIELDS = {
   [PermissionSubject.DONORS]: ['fullName', 'phone', 'email', 'lineId', 'taxId', 'address', 'status', 'donorGroup'],
   /** `status` = `NewsStatus` · `coverImage` = ชื่อไฟล์ปก · `sections` = จำนวน post cell · `images` = รูปทั้งหมดรวมปก · `textLength` = ตัวอักษรรวม (`T-224`) */
   [PermissionSubject.NEWS]: ['title', 'status', 'coverImage', 'sections', 'images', 'textLength'],
+  /** ชุดนำเข้า (`fileName` `format` `carrier` `note`) + พัสดุในชุด (`trackingNo` `order` = เลขออเดอร์ · ค่าตามใบรับฝาก) — `SV-CR-036` §7 */
+  [PermissionSubject.PARCELS]: [
+    'fileName', 'format', 'carrier', 'note', 'trackingNo', 'order', 'recipientName', 'postcode', 'serviceFee', 'weightKg', 'postedAt',
+  ],
 } as const satisfies Record<RecordHistoryMenu, readonly string[]>;
 export type RecordHistoryField = (typeof RECORD_HISTORY_FIELDS)[RecordHistoryMenu][number];
 

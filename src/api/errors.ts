@@ -343,6 +343,29 @@ export const ErrorCode = {
   DONATION_IMPORT_INVALID: 'DONATION_IMPORT_INVALID',
   /** ยืนยันนำเข้าด้วยไฟล์ที่ไม่ใช่ไฟล์ที่ตรวจไว้ (`sha256` ไม่ตรง) หรือข้อมูลมีแถวผิด — 409 `details { expected, actual }` · ตรวจไฟล์ใหม่ก่อน */
   DONATION_IMPORT_FILE_MISMATCH: 'DONATION_IMPORT_FILE_MISMATCH',
+  // ── ข้อมูลพัสดุ (`SV-CR-036` · SV-ADR-211…213 · `T-336` นำเข้า · `T-337` ผูก/ลบ) ──
+  /** ชุดนำเข้าไม่พบ/ถูกลบ — 404 `details { id }` */
+  PARCEL_IMPORT_NOT_FOUND: 'PARCEL_IMPORT_NOT_FOUND',
+  /** พัสดุไม่พบ/ถูกลบ — 404 `details { id }` */
+  PARCEL_NOT_FOUND: 'PARCEL_NOT_FOUND',
+  /** ไฟล์นำเข้าใช้ไม่ได้ทั้งไฟล์ — 422 `details: ParcelImportFileInvalidDetails` (`reason` · `missingColumns` · `detectedFormat` · `maxBytes` · `maxRows`) */
+  PARCEL_IMPORT_FILE_INVALID: 'PARCEL_IMPORT_FILE_INVALID',
+  /** ยืนยันด้วยไฟล์ที่ไม่ใช่ไฟล์ที่ตรวจไว้ (`sha256` ไม่ตรง) — 409 `details { expected, actual }` · ตรวจไฟล์ใหม่ */
+  PARCEL_IMPORT_FILE_MISMATCH: 'PARCEL_IMPORT_FILE_MISMATCH',
+  /** จำนวนที่นำเข้าได้ตอนยืนยันไม่เท่าที่ review (มีคนนำเข้าเลขเดียวกันคั่นกลาง · ชน UNIQUE) — 409 `details { importable }` · เว็บแสดง review ใหม่ */
+  PARCEL_IMPORT_PREVIEW_STALE: 'PARCEL_IMPORT_PREVIEW_STALE',
+  /** ไม่มีแถวที่นำเข้าได้ (ซ้ำ/ไม่ครบทั้งหมด) — 422 */
+  PARCEL_IMPORT_EMPTY: 'PARCEL_IMPORT_EMPTY',
+  /** ลบชุดนำเข้าที่ยังมีพัสดุ (ที่ยังไม่ลบ) — 409 `details { parcelCount }` · ลบพัสดุก่อน */
+  PARCEL_IMPORT_NOT_EMPTY: 'PARCEL_IMPORT_NOT_EMPTY',
+  /** ผูกพัสดุที่ผูกออเดอร์อยู่แล้ว — 409 `details { orderId, orderNo }` */
+  PARCEL_ALREADY_LINKED: 'PARCEL_ALREADY_LINKED',
+  /** เลิกผูกพัสดุที่ไม่ได้ผูก — 409 */
+  PARCEL_NOT_LINKED: 'PARCEL_NOT_LINKED',
+  /** ออเดอร์ผูกพัสดุไม่ได้ (ลบแล้ว · ไม่ใช่จัดส่ง · สถานะนอก `PARCEL_LINKABLE_ORDER_STATUSES`) — 409 `details { status, deliveryMethod }` */
+  PARCEL_ORDER_NOT_LINKABLE: 'PARCEL_ORDER_NOT_LINKABLE',
+  /** ออเดอร์มีพัสดุอื่นผูกอยู่แล้ว + ไม่ได้ส่ง `confirmAdditional: true` — 409 `details { trackingNos }` · ยืนยันแล้วส่งซ้ำ */
+  PARCEL_ORDER_HAS_PARCEL: 'PARCEL_ORDER_HAS_PARCEL',
   // ── ธีมสีหน้า LINE OA (`T-279` · SV-ADR-189) — ไม่พบธีม = `NOT_FOUND` · ยังไม่รัน `0070` = `SETTING_NOT_INSTALLED` ──
   /** ชื่อธีมซ้ำกับธีมอื่น (ไม่สนตัวพิมพ์) — 422 `details { field: 'name', name }` */
   LIFF_COLOR_THEME_NAME_TAKEN: 'LIFF_COLOR_THEME_NAME_TAKEN',

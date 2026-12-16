@@ -3,6 +3,7 @@
  * SV-BASE เหลือ 6 เมนู (SVB-KEEP-07) · เพิ่มเมนูใหม่ในระบบลูก → เพิ่ม key ที่นี่ + `nav.<key>` ใน locale (สูตรใน T-053)
  * ระบบลูก e-Donation เพิ่ม `donors` (ผู้บริจาค · `SV-CR-003` · SV-ADR-043) · `souvenirs` + `orders` (`SV-CR-004` · SV-ADR-050 · `T-077`)
  * · `donations` (รายการบริจาค · `SV-CR-005` · SV-ADR-053 · `T-084`) · `programs` + `funds` + `campaigns` (โครงสร้างการรับบริจาค · `SV-CR-006` · SV-ADR-086/087 · `T-125`) · `contact_channels` (`SV-CR-009` · SV-ADR-094 · `T-136`) · `reports` (`SV-CR-009` · SV-ADR-095 · `T-138`)
+ * · `parcels` (ข้อมูลพัสดุ · ต่อจาก `orders` · `SV-CR-036` · SV-ADR-211 · `T-336`)
  * · `donor_groups` (กลุ่มผู้บริจาค · `SV-CR-016` §4 · SV-ADR-121 · `T-173` — `T-186` ย้ายจากต่อ `donors` ไปต่อ `reports` · SV-ADR-134)
  * — ลำดับที่นี่ = ลำดับแถวในเมทริกซ์สิทธิ์ (ตรงกับ sidebar: Dashboard → Chat → ผู้บริจาค → รายการบริจาค → ออเดอร์ → [โปรแกรม → กองทุน → แคมเปญ] → [ของที่ระลึก] → รายงาน →
  *   กลุ่มผู้บริจาค → [ช่องทางติดต่อ] → … · SV-ADR-089 → SV-ADR-093 · `T-135` → SV-ADR-134 · `T-186`)
@@ -17,6 +18,12 @@ export const PermissionSubject = {
   DONATIONS: 'donations',
   /** ออเดอร์จัดส่งของที่ระลึก (e-Donation) — READ_ONLY ดู/พิมพ์ใบแปะหน้า · MAINTAIN สร้าง/แก้/ยืนยัน/จัดส่ง/ยกเลิก/บันทึกว่าพิมพ์แล้ว · FULL ลบ (ร่างเท่านั้น) (`REQ-ORD-*`) */
   ORDERS: 'orders',
+  /**
+   * ข้อมูลพัสดุ (e-Donation · หน้าใต้ `/orders/parcels` · ยังไม่อยู่ใน sidebar — `SV-CR-036` §2 · SV-ADR-211) — READ_ONLY ดู list/view/ประวัติ ·
+   * MAINTAIN นำเข้ารายงานขนส่ง · แก้หมายเหตุ · ผูก/เลิกผูกออเดอร์ · FULL ลบพัสดุ + ลบชุดนำเข้า ·
+   * การกระทำที่เขียนออเดอร์ต้องมี `orders` ≥ MAINTAIN ด้วย · migration `0075` ให้กลุ่มเดิมได้ระดับเท่า `orders`
+   */
+  PARCELS: 'parcels',
   /** โปรแกรม (e-Donation · ภารกิจ 1→N กองทุน) — READ_ONLY ดู/ประวัติ · MAINTAIN เพิ่ม/แก้/เปิด-ปิดใช้งาน · FULL ลบ (soft · ไม่มีกองทุนอ้าง) (`REQ-FND-*` · SV-ADR-087) */
   PROGRAMS: 'programs',
   /** กองทุน (e-Donation · ตัวรับเงิน 1→N แคมเปญ) — READ_ONLY ดู/ประวัติ · MAINTAIN เพิ่ม/แก้/เปิด-ปิดใช้งาน · FULL ลบ (soft · ไม่มีแคมเปญ/รายการบริจาคอ้าง) (`REQ-FND-*`) */

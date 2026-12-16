@@ -2,6 +2,7 @@ import type { DeliveryInput, DeliveryMethod, DeliveryView, PickupConfig } from '
 import type { DonationEvidenceKind, DonationSource, DonationStatus, SlipFileKind } from './donations';
 import type { SouvenirEligibilityMode } from './fundraising-souvenirs';
 import type { OrderStatus } from './orders';
+import type { LiffOrderParcelView } from './parcels';
 import type { SouvenirImageView } from './souvenirs';
 
 /**
@@ -367,6 +368,8 @@ export interface LiffOrderDetailView extends LiffOrderListItem {
   pickupNotice: string | null;
   /** ใบอื่นในชุดแยกส่งเดียวกัน (ไม่รวมใบนี้ · ไม่รวมที่ลบ) */
   siblings: { id: string; orderNo: string; status: OrderStatus; splitNo: number | null }[];
+  /** พัสดุที่ผูกออเดอร์ (`SV-CR-036` §6 · `T-337`) — เลขพัสดุ · ขนส่ง · วันฝากส่ง (ไม่มีค่าบริการ/น้ำหนัก) · เรียงผูกก่อน→หลัง · ไม่มี = `[]` */
+  parcels: LiffOrderParcelView[];
 }
 
 /** body ของ `PUT …/donor/orders/:id/rating` — `RECEIVED` เท่านั้น (อื่น รวม `COMPLETED` ที่คะแนนถูกล็อก = 409 `ORDER_RATING_NOT_ALLOWED` `{ status }`) · ส่งซ้ำ = แก้คะแนนเดิม · `comment` `''`/`null` = ไม่มี */

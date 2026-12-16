@@ -26,6 +26,7 @@ export * from './api/souvenir-usage';
 export * from './api/souvenir-reservation';
 export * from './api/orders';
 export * from './api/order-label-layout';
+export * from './api/parcels';
 export * from './api/bulk-status';
 export * from './api/shipping-carriers';
 export * from './api/delivery';

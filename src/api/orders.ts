@@ -3,6 +3,7 @@ import type { DonationStatus, PaymentSlipFileView } from './donations';
 import type { DonorAddressFormat, DonorAddressView, DonorStatus } from './donors';
 import type { OrderRatingView } from './liff-donor';
 import type { OrderLabelLayout } from './order-label-layout';
+import type { OrderParcelView } from './parcels';
 import type { ApiListResponse } from './response';
 import { formatSequenceCode } from './sequence-code';
 import { SettingKey } from './settings';
@@ -570,6 +571,8 @@ export interface OrderView extends Omit<OrderListItemView, 'awaitingStock' | 'it
   siblings: OrderSplitSiblingView[];
   /** คะแนนความพึงพอใจที่ผู้รับให้ทาง LINE OA (`SV-CR-012` · SV-ADR-106) · ยังไม่ให้ = `null` */
   rating: OrderRatingView | null;
+  /** พัสดุที่ผูกออเดอร์นี้ (เมนูข้อมูลพัสดุ · `SV-CR-036` §6 · `T-337`) เรียงผูกก่อน→หลัง · ไม่มี = `[]` — แสดงการ์ด "ข้อมูลพัสดุ" */
+  parcels: OrderParcelView[];
 }
 
 /**
