@@ -373,8 +373,11 @@ export const LIFF_ORDER_GROUP_STATUSES = {
   received: ['RECEIVED', 'COMPLETED'],
 } as const satisfies Record<LiffOrderGroup, readonly OrderStatus[]>;
 
-/** จำนวนออเดอร์ของผู้บริจาคต่อกลุ่ม (ไม่รวมที่ลบ · ไม่รวม `CANCELLED`) — `meta.groups` ของ list แบบมีกลุ่ม */
-export type LiffOrderGroupCounts = Record<LiffOrderGroup, number>;
+/**
+ * จำนวนออเดอร์ของผู้บริจาคต่อกลุ่ม (ไม่รวมที่ลบ · ไม่รวม `CANCELLED`) — `meta.groups` ของ list แบบมีกลุ่ม ·
+ * `toRate` = `RECEIVED` ที่ยังไม่มีคะแนน (badge แท็บ "ได้รับแล้ว" · `SV-CR-039` §1 · `T-357` — `COMPLETED`/ให้คะแนนแล้ว ไม่นับ)
+ */
+export type LiffOrderGroupCounts = Record<LiffOrderGroup, number> & { toRate: number };
 
 /** แถวของ list แบบมีกลุ่ม — แถวเดิม + ที่นัดรับ (บรรทัดชวนทำของการ์ด "รอเข้ามารับ") · จัดส่ง = `null` */
 export interface LiffOrderStatusItem extends LiffOrderListItem {

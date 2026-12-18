@@ -130,6 +130,8 @@ export const ErrorCode = {
   SOUVENIR_IN_USE: 'SOUVENIR_IN_USE',
   /** สินค้าถูกระงับ/ถูกลบ — ใส่ออเดอร์ใหม่/ยืนยันออเดอร์ที่มีสินค้านี้ไม่ได้ — 422 `details { souvenirId, code, name }` */
   SOUVENIR_SUSPENDED: 'SOUVENIR_SUSPENDED',
+  /** สินค้า "ระงับชั่วคราว" (`PAUSED` · SV-ADR-225) — เลือกใหม่ไม่ได้ (ออเดอร์ใหม่/เพิ่มรายการ · รายการบริจาค · ออกออเดอร์) · ของเดิมเดินต่อได้ — 422 `details { souvenirId, code, name }` */
+  SOUVENIR_PAUSED: 'SOUVENIR_PAUSED',
   /** เลข lot ซ้ำในสินค้าเดียวกัน — 422 `details { field: 'lotNo' }` */
   SOUVENIR_LOT_NO_TAKEN: 'SOUVENIR_LOT_NO_TAKEN',
   /** ลบ lot ที่ถูกตัด/ปรับยอดไปแล้ว (มี movement มากกว่าแถว RECEIVE แถวเดียว) — 409 */
@@ -179,17 +181,9 @@ export const ErrorCode = {
   ORDER_LINKED_TO_DONATION: 'ORDER_LINKED_TO_DONATION',
   /** อ้างอิงรายการบริจาค (`sourceDonationId`) ให้ออเดอร์ที่อ้างอิง/ออกจากรายการบริจาคอยู่แล้ว (`T-117` · SV-ADR-079) — 409 `details { donationId, donationNo }` · เปลี่ยนไม่ได้ ต้องยกเลิกออเดอร์ */
   ORDER_DONATION_ALREADY_LINKED: 'ORDER_DONATION_ALREADY_LINKED',
-  // ── OTP ออกจาก "เสร็จสิ้น" (`SV-CR-038` §6 · SV-ADR-220 · `T-352`) — `OrderStatusOtpProof` ──
-  /** เปลี่ยนสถานะออเดอร์ `COMPLETED` โดยไม่แนบ OTP — 409 `details { completedIds }` (ใบในคำขอที่เป็นเสร็จสิ้น) · ไม่มีอะไรถูกเขียน · เว็บเปิดขั้น OTP */
-  ORDER_COMPLETED_OTP_REQUIRED: 'ORDER_COMPLETED_OTP_REQUIRED',
-  /** OTP ไม่ตรง — 422 `details { attemptsLeft }` (0 = รหัสนี้ถูกปิด ต้องขอใหม่) */
-  ORDER_STATUS_OTP_INVALID: 'ORDER_STATUS_OTP_INVALID',
-  /** รหัสใช้ไม่ได้แล้ว — 422 `details { reason }` `EXPIRED` หมดอายุ · `USED` ใช้แล้ว/ขอรหัสใหม่แทน · `LOCKED` ผิดครบ · `NOT_FOUND` ไม่พบ/ของผู้ใช้อื่น · `SCOPE_MISMATCH` คนละชุดออเดอร์/สถานะ */
-  ORDER_STATUS_OTP_EXPIRED: 'ORDER_STATUS_OTP_EXPIRED',
-  /** ขอ OTP ถี่เกิน (ชุดเดิม < `ORDER_STATUS_OTP_RESEND_SECONDS` · เกิน `ORDER_STATUS_OTP_HOURLY_MAX`/ชม.) — 429 `details { retryAfterSeconds }` */
-  ORDER_STATUS_OTP_RATE_LIMITED: 'ORDER_STATUS_OTP_RATE_LIMITED',
-  /** ขอ OTP ให้ชุดที่ไม่มีออเดอร์ต้อง OTP (ไม่มี `COMPLETED` ที่เปลี่ยนไปสถานะนั้นได้) — 422 · เปลี่ยนสถานะได้เลย */
-  ORDER_STATUS_OTP_NOT_REQUIRED: 'ORDER_STATUS_OTP_NOT_REQUIRED',
+  // ── รหัสยืนยันตอนออกจาก "เสร็จสิ้น" (`SV-CR-039` §6 · SV-ADR-226 แทน OTP ของ SV-ADR-220 · `T-362`) — `OrderStatusConfirmProof` ──
+  /** เปลี่ยนสถานะออเดอร์ `COMPLETED` โดยไม่แนบรหัสยืนยัน — 409 `details { completedIds }` (ใบในคำขอที่เป็นเสร็จสิ้น) · ไม่มีอะไรถูกเขียน · เว็บเปิดขั้นพิมพ์รหัส (ไม่ตรง = 422 `VALIDATION_FAILED` `{ field: 'confirmationCode' }`) */
+  ORDER_COMPLETED_CONFIRM_REQUIRED: 'ORDER_COMPLETED_CONFIRM_REQUIRED',
   // ── รายชื่อขนส่ง (`T-096` · REQ-SET-049 · ตั้งค่า → ออเดอร์) ──
   /** ชื่อขนส่งซ้ำกับแถวที่ยังไม่ลบ (ไม่สนตัวพิมพ์) — 422 `details { field: 'name', name }` */
   SHIPPING_CARRIER_NAME_TAKEN: 'SHIPPING_CARRIER_NAME_TAKEN',

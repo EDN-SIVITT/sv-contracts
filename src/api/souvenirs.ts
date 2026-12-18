@@ -10,12 +10,30 @@ import { formatSequenceCode } from './sequence-code';
  * enum / view / input / ค่าคงที่ที่ API และหน้าเว็บใช้ร่วมกัน — ห้ามประกาศซ้ำฝั่งใดฝั่งหนึ่ง
  */
 
-/** สถานะสินค้า — `SUSPENDED` = เลือกใส่ออเดอร์ใหม่ไม่ได้ · ยืนยันออเดอร์ที่มีสินค้านี้ไม่ได้ (422 `SOUVENIR_SUSPENDED`) · รับเข้าและปรับสต็อกด้วยตนเองไม่ได้ */
+/**
+ * สถานะสินค้า (ลำดับ = ลำดับแท็บ/ตัวเลือกในหน้าเว็บ) —
+ * `PAUSED` "ระงับชั่วคราว" (SV-ADR-225 · `T-361`) = เลือกใหม่ไม่ได้ (LINE OA · ออเดอร์ใหม่/เพิ่มรายการ · รายการบริจาค → 422 `SOUVENIR_PAUSED`) แต่งานที่มีอยู่แล้วเดินต่อเหมือน `ACTIVE`
+ * (ยืนยัน/จัดส่งออเดอร์เดิม · แก้จำนวนรายการเดิม · รับเข้า/ปรับสต็อก · ตั้งค่าในแคมเปญ · รูปสาธารณะ) ·
+ * `SUSPENDED` "ยกเลิก" = เลือกใส่ออเดอร์ใหม่ไม่ได้ · ยืนยันออเดอร์ที่มีสินค้านี้ไม่ได้ (422 `SOUVENIR_SUSPENDED`) · รับเข้าและปรับสต็อกด้วยตนเองไม่ได้
+ */
 export const SouvenirStatus = {
   ACTIVE: 'ACTIVE',
+  PAUSED: 'PAUSED',
   SUSPENDED: 'SUSPENDED',
 } as const;
 export type SouvenirStatus = (typeof SouvenirStatus)[keyof typeof SouvenirStatus];
+
+/**
+ * ยังไม่ยกเลิก (`ACTIVE` · `PAUSED` — SV-ADR-225) = งานต่อเนื่องของของที่มีอยู่แล้วเดินต่อได้: ยืนยัน/จัดส่งออเดอร์ · รับเข้า/ปรับสต็อก ·
+ * ตั้งค่าในแคมเปญ · เปิดรูปสาธารณะ · ไม่ติดป้าย "ปิดใช้งาน" ในรายงาน — **การเลือกใหม่**ยังต้องเป็น `ACTIVE` เท่านั้น
+ */
+export function isSouvenirInService(status: string | null | undefined): boolean {
+  return status === SouvenirStatus.ACTIVE || status === SouvenirStatus.PAUSED;
+}
+
+/** ค่าพิเศษของตัวกรอง `status` ใน `GET /souvenirs` = ยังไม่ยกเลิก (`ACTIVE` + `PAUSED` · SV-ADR-225) — popup เพิ่มของเข้าแคมเปญ */
+export const SOUVENIR_STATUS_FILTER_IN_SERVICE = 'IN_SERVICE';
+export type SouvenirStatusFilter = SouvenirStatus | typeof SOUVENIR_STATUS_FILTER_IN_SERVICE;
 
 /**
  * ชนิดการเคลื่อนไหวสต็อก (สมุดบัญชี append-only `souvenir_stock_movements` · SV-ADR-050)
@@ -178,7 +196,8 @@ export interface SouvenirCategoryInput {
 export interface SouvenirListQuery {
   q?: string;
   categoryId?: string;
-  status?: SouvenirStatus;
+  /** ค่าเดียว · `IN_SERVICE` = ACTIVE + PAUSED (`SOUVENIR_STATUS_FILTER_IN_SERVICE`) */
+  status?: SouvenirStatusFilter;
   stock?: StockFilter;
   /** `SHORT` = เฉพาะที่ขาดตามที่จัดสรร (`shortage` > 0 · SV-ADR-098) — ใช้ร่วมกับตัวกรอง/เรียง/หน้าอื่นได้ */
   allocation?: SouvenirAllocationFilter;
@@ -291,6 +310,8 @@ export interface SouvenirView extends Omit<SouvenirListItemView, SouvenirListOnl
  */
 export interface SouvenirUpdateResult extends SouvenirView {
   orderItemsSynced: number;
+  /** จำนวนแคมเปญที่ถูกถอดของออกเพราะเปลี่ยนเป็น "ยกเลิก" (SV-ADR-228 · `T-364`) — อื่น ๆ = 0 */
+  campaignsUnlinked: number;
 }
 
 /**

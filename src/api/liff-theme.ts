@@ -118,6 +118,12 @@ export interface LiffCardStyle {
   overlayColor: string;
   /** ปลายของไล่สี */
   overlayColor2: string;
+  /** ความทึบของสีเริ่ม 0–100 (%) — เฉพาะไล่สี · 100 = ทึบ (เดิม) · SV-ADR-223 */
+  overlayColorAlpha: number;
+  /** ความทึบของสีปลาย 0–100 (%) — เฉพาะไล่สี · 100 = ทึบ (เดิม) */
+  overlayColor2Alpha: number;
+  /** จุดกึ่งกลางของไล่สี 0–100 (%) จากต้นทาง (บน/ซ้าย) — 50 = กลาง (เดิม) · CSS color hint */
+  overlayMidpoint: number;
   /** ความทึบชั้นทับ 0–100 (%) */
   overlayOpacity: number;
   textTone: LiffCardTextTone;
@@ -131,6 +137,9 @@ const LIFF_CARD_STYLE_BASE: Omit<LiffCardStyle, 'fit'> = {
   overlay: 'none',
   overlayColor: '#000000',
   overlayColor2: '#FFFFFF',
+  overlayColorAlpha: 100,
+  overlayColor2Alpha: 100,
+  overlayMidpoint: 50,
   overlayOpacity: 40,
   textTone: 'auto',
 };
@@ -157,6 +166,9 @@ const CARD_STYLE_FIELDS: { [K in CardStyleField]: (v: unknown, kind: LiffCardKin
   overlay: (v) => (oneOf(LIFF_CARD_OVERLAYS, v) ? v : undefined),
   overlayColor: (v) => (typeof v === 'string' && HEX_COLOR.test(v) ? v.toUpperCase() : undefined),
   overlayColor2: (v) => (typeof v === 'string' && HEX_COLOR.test(v) ? v.toUpperCase() : undefined),
+  overlayColorAlpha: (v) => (isPercent(v) ? v : undefined),
+  overlayColor2Alpha: (v) => (isPercent(v) ? v : undefined),
+  overlayMidpoint: (v) => (isPercent(v) ? v : undefined),
   overlayOpacity: (v) => (isPercent(v) ? v : undefined),
   textTone: (v) => (oneOf(LIFF_CARD_TEXT_TONES, v) ? v : undefined),
 };
@@ -211,9 +223,12 @@ export function readLiffCardStyles(raw: unknown): LiffCardStyles {
   return value;
 }
 
-/** ค่าเท่าค่าเริ่มต้นทุกช่อง (บันทึก = `null` · การ์ดไม่มีรูป + ค่าเริ่มต้น = หน้าตาเดิม) */
+/**
+ * ค่าเท่าค่าเริ่มต้นทุกช่อง (บันทึก = `null` · การ์ดไม่มีรูป + ค่าเริ่มต้น = หน้าตาเดิม) ·
+ * ช่องที่ไม่มีมาเลย (`undefined` — ค่าจาก API รุ่นก่อนเพิ่มช่อง) = ค่าเริ่มต้น
+ */
 export function isLiffCardStyleDefault(card: LiffCardKind, style: LiffCardStyle): boolean {
-  return CARD_STYLE_FIELD_NAMES.every((field) => style[field] === LIFF_CARD_STYLE_DEFAULTS[card][field]);
+  return CARD_STYLE_FIELD_NAMES.every((field) => style[field] === undefined || style[field] === LIFF_CARD_STYLE_DEFAULTS[card][field]);
 }
 
 /** จุดโฟกัส → `background-position` / `object-position` */
@@ -224,12 +239,30 @@ export function liffCardPositionCss(position: LiffCardPosition): string {
   return first === 'top' || first === 'bottom' ? `center ${first}` : `${first} center`;
 }
 
-/** พื้นของชั้นทับ (`background`) — `none` = `null` (ไม่วาดชั้นทับ) */
-export function liffCardOverlayCss(style: Pick<LiffCardStyle, 'overlay' | 'overlayColor' | 'overlayColor2'>): string | null {
+/** สีจุดหนึ่งของไล่สี — ทึบ 100 = hex เดิม · น้อยกว่า = `rgba(r, g, b, a)` (a = % / 100) */
+function overlayStopCss(hex: string, alpha: number): string {
+  if (alpha >= 100 || !HEX_COLOR.test(hex)) return hex;
+  const rgb = Number.parseInt(hex.slice(1), 16);
+  return `rgba(${(rgb >> 16) & 255}, ${(rgb >> 8) & 255}, ${rgb & 255}, ${alpha / 100})`;
+}
+
+/**
+ * พื้นของชั้นทับ (`background`) — `none` = `null` (ไม่วาดชั้นทับ) · `solid` = สีเดียวทึบ (เดิม) ·
+ * ไล่สี: สีเริ่ม/ปลายตามความทึบต่อสี + จุดกึ่งกลาง (color hint `P%`) — SV-ADR-223 ·
+ * ค่าเริ่มต้น (ทึบ 100 · กลาง 50) / ไม่มีช่อง / ค่าเสีย = CSS เดิมทุกตัวอักษร (`linear-gradient(to bottom, C1, C2)`)
+ */
+export function liffCardOverlayCss(
+  style: Pick<LiffCardStyle, 'overlay' | 'overlayColor' | 'overlayColor2'> &
+    Partial<Pick<LiffCardStyle, 'overlayColorAlpha' | 'overlayColor2Alpha' | 'overlayMidpoint'>>,
+): string | null {
   if (style.overlay === 'solid') return style.overlayColor;
-  if (style.overlay === 'gradient-v') return `linear-gradient(to bottom, ${style.overlayColor}, ${style.overlayColor2})`;
-  if (style.overlay === 'gradient-h') return `linear-gradient(to right, ${style.overlayColor}, ${style.overlayColor2})`;
-  return null;
+  if (style.overlay !== 'gradient-v' && style.overlay !== 'gradient-h') return null;
+  const percentOr = (v: unknown, fallback: number) => (isPercent(v) ? v : fallback);
+  const from = overlayStopCss(style.overlayColor, percentOr(style.overlayColorAlpha, LIFF_CARD_STYLE_BASE.overlayColorAlpha));
+  const to = overlayStopCss(style.overlayColor2, percentOr(style.overlayColor2Alpha, LIFF_CARD_STYLE_BASE.overlayColor2Alpha));
+  const midpoint = percentOr(style.overlayMidpoint, LIFF_CARD_STYLE_BASE.overlayMidpoint);
+  const hint = midpoint === LIFF_CARD_STYLE_BASE.overlayMidpoint ? '' : ` ${midpoint}%,`;
+  return `linear-gradient(${style.overlay === 'gradient-v' ? 'to bottom' : 'to right'}, ${from},${hint} ${to})`;
 }
 
 /**

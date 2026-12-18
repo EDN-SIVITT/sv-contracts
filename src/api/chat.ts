@@ -285,32 +285,43 @@ export const ChatCardKind = {
 } as const;
 export type ChatCardKind = (typeof ChatCardKind)[keyof typeof ChatCardKind];
 
-/**
- * การ์ดที่ render แล้ว (ตัวแปรแทนค่าแล้ว) — ตัวอย่างในหน้ายืนยันของ CMS และ `payload` ของข้อความ `CARD` ใช้โครงเดียวกัน ·
- * LINE ได้ Flex 1 bubble: `title` ตัวหนา · `body` · ปุ่ม `buttonLabel` เปิด `url` · `altText` = ข้อความแจ้งเตือน/ตัวอย่างในรายการแชท
- */
-export interface ChatCardContent {
-  altText: string;
-  title: string;
-  body: string;
+/** ปุ่มของการ์ด — `buttonLabel` เปิด `url` (มาคู่กันเสมอ) */
+export interface ChatCardButton {
   buttonLabel: string;
   url: string;
 }
 
+/**
+ * การ์ดที่ render แล้ว (ตัวแปรแทนค่าแล้ว) — ตัวอย่างในหน้ายืนยันของ CMS และ `payload` ของข้อความ `CARD` ใช้โครงเดียวกัน ·
+ * LINE ได้ Flex 1 bubble: `title` ตัวหนา · `body` · ปุ่ม `buttonLabel` เปิด `url` · `altText` = ข้อความแจ้งเตือน/ตัวอย่างในรายการแชท ·
+ * ปุ่มไม่บังคับ (`SV-CR-039` §4 · SV-ADR-224): มี `buttonLabel` + `url` ทั้งคู่ = มีปุ่ม · ไม่มีทั้งคู่ = การ์ดไม่มีปุ่ม (ไม่มี footer) — การ์ดเดิมทุกแบบมีปุ่ม
+ */
+export type ChatCardContent = { altText: string; title: string; body: string } & (ChatCardButton | { buttonLabel?: undefined; url?: undefined });
+
 /** `chat_messages.payload` ของข้อความ `CARD` */
-export interface ChatCardPayload extends ChatCardContent {
+export type ChatCardPayload = ChatCardContent & {
   card: string;
   clientMessageId?: string;
+};
+
+const CARD_TEXT_FIELDS = ['altText', 'title', 'body'] as const;
+
+/** ปุ่มของการ์ด — ไม่มีปุ่ม = `null` */
+export function chatCardButton(card: ChatCardContent): ChatCardButton | null {
+  return card.buttonLabel !== undefined && card.url !== undefined ? { buttonLabel: card.buttonLabel, url: card.url } : null;
 }
 
-const CARD_TEXT_FIELDS = ['altText', 'title', 'body', 'buttonLabel', 'url'] as const;
-
-/** payload ของข้อความ `CARD` — ชนิดอื่น/โครงไม่ครบ (ข้อมูลเก่า · แก้มือ) = `null` (UI แสดงแบบข้อความที่ยังไม่รองรับ) */
+/**
+ * payload ของข้อความ `CARD` — ชนิดอื่น/โครงไม่ครบ (ข้อมูลเก่า · แก้มือ) = `null` (UI แสดงแบบข้อความที่ยังไม่รองรับ) ·
+ * ปุ่ม: `buttonLabel` + `url` เป็นข้อความทั้งคู่ (การ์ดเดิมทุกใบ) หรือไม่มีทั้งคู่ (การ์ดไม่มีปุ่ม) · มีช่องเดียว/ชนิดผิด = `null`
+ */
 export function chatCardOf(message: Pick<ChatMessageView, 'messageType' | 'payload'>): ChatCardPayload | null {
   if (message.messageType !== ChatMessageType.CARD || !message.payload) return null;
   const payload = message.payload;
   if (typeof payload.card !== 'string') return null;
   for (const field of CARD_TEXT_FIELDS) if (typeof payload[field] !== 'string') return null;
+  const withButton = typeof payload.buttonLabel === 'string' && typeof payload.url === 'string';
+  if (!withButton && (payload.buttonLabel !== undefined || payload.url !== undefined)) return null;
   return payload as unknown as ChatCardPayload;
 }
 

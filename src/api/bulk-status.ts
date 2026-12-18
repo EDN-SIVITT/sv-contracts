@@ -1,6 +1,6 @@
 import { DonationStatus } from './donations';
 import type { DeliveryMethod } from './delivery';
-import { OrderStatus, canTransition, type OrderStatusOtpProof } from './orders';
+import { OrderStatus, canTransition, type OrderStatusConfirmProof } from './orders';
 
 /**
  * เปลี่ยนสถานะหลายรายการพร้อมกันจากหน้า list (`T-269` รายการบริจาค · `T-270` ออเดอร์ · SV-ADR-182)
@@ -85,11 +85,11 @@ export function orderBulkApplicable(from: OrderStatus, to: OrderStatus, method: 
 
 /**
  * body ของ `POST /orders/bulk-status` — ขนส่ง/เลขพัสดุต่างกันทุกใบ จึงไม่รับในแบบหลายใบ (แก้ทีละใบได้เหมือนเดิม) ·
- * มีใบ `COMPLETED` ที่จะเปลี่ยน (สถานะจริงตอนทำ · SV-ADR-220) = ต้องแนบ OTP ที่ขอด้วย `orderIds` = `ids` ของคำขอนี้ + `status` เดียวกัน —
- * ไม่มี/ผิด/หมดอายุ = ปฏิเสธทั้งคำขอก่อนเปลี่ยนใบไหน (409 `ORDER_COMPLETED_OTP_REQUIRED` · 422 `ORDER_STATUS_OTP_INVALID`/`ORDER_STATUS_OTP_EXPIRED`) ·
- * ผ่าน = รหัสถูกใช้ทันที แล้วทำทีละใบตามเดิม (ใบที่ไม่สำเร็จ = ขอรหัสใหม่แล้วส่งเฉพาะใบนั้น) · หน้าเว็บส่งใบ `COMPLETED` เป็นคำขอแยก (ไม่แบ่งชุด)
+ * มีใบ `COMPLETED` ที่จะเปลี่ยน (สถานะตอนอ่านก่อนเริ่ม · SV-ADR-226) = ต้องแนบรหัสยืนยัน (`OrderStatusConfirmProof` · 1 รหัสครอบทั้งชุด) —
+ * ไม่แนบ/ไม่ตรง = ปฏิเสธทั้งคำขอก่อนเปลี่ยนใบไหน (409 `ORDER_COMPLETED_CONFIRM_REQUIRED` `{ completedIds }` · 422 `VALIDATION_FAILED` `{ field: 'confirmationCode' }`) ·
+ * ใบที่กลายเป็น `COMPLETED` หลังอ่านโดยไม่แนบรหัส = ใบนั้นไม่สำเร็จ (409 ใน `results`) ใบอื่นทำต่อ · หน้าเว็บส่งใบ `COMPLETED` เป็นคำขอแยก (ไม่แบ่งชุด)
  */
-export interface OrderBulkStatusInput extends OrderStatusOtpProof {
+export interface OrderBulkStatusInput extends OrderStatusConfirmProof {
   ids: string[];
   status: OrderStatus;
   reason?: string;
