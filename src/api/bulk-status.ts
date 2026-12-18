@@ -1,6 +1,6 @@
 import { DonationStatus } from './donations';
 import type { DeliveryMethod } from './delivery';
-import { OrderStatus, canTransition } from './orders';
+import { OrderStatus, canTransition, type OrderStatusOtpProof } from './orders';
 
 /**
  * เปลี่ยนสถานะหลายรายการพร้อมกันจากหน้า list (`T-269` รายการบริจาค · `T-270` ออเดอร์ · SV-ADR-182)
@@ -83,8 +83,13 @@ export function orderBulkApplicable(from: OrderStatus, to: OrderStatus, method: 
   return canTransition(from, to, method);
 }
 
-/** body ของ `POST /orders/bulk-status` — ขนส่ง/เลขพัสดุต่างกันทุกใบ จึงไม่รับในแบบหลายใบ (แก้ทีละใบได้เหมือนเดิม) */
-export interface OrderBulkStatusInput {
+/**
+ * body ของ `POST /orders/bulk-status` — ขนส่ง/เลขพัสดุต่างกันทุกใบ จึงไม่รับในแบบหลายใบ (แก้ทีละใบได้เหมือนเดิม) ·
+ * มีใบ `COMPLETED` ที่จะเปลี่ยน (สถานะจริงตอนทำ · SV-ADR-220) = ต้องแนบ OTP ที่ขอด้วย `orderIds` = `ids` ของคำขอนี้ + `status` เดียวกัน —
+ * ไม่มี/ผิด/หมดอายุ = ปฏิเสธทั้งคำขอก่อนเปลี่ยนใบไหน (409 `ORDER_COMPLETED_OTP_REQUIRED` · 422 `ORDER_STATUS_OTP_INVALID`/`ORDER_STATUS_OTP_EXPIRED`) ·
+ * ผ่าน = รหัสถูกใช้ทันที แล้วทำทีละใบตามเดิม (ใบที่ไม่สำเร็จ = ขอรหัสใหม่แล้วส่งเฉพาะใบนั้น) · หน้าเว็บส่งใบ `COMPLETED` เป็นคำขอแยก (ไม่แบ่งชุด)
+ */
+export interface OrderBulkStatusInput extends OrderStatusOtpProof {
   ids: string[];
   status: OrderStatus;
   reason?: string;

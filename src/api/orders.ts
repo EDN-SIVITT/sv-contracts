@@ -19,7 +19,7 @@ import type { SouvenirStatus } from './souvenirs';
  * สถานะออเดอร์ (SV-ADR-074 · `T-110` — แทนตารางสถานะของ SV-ADR-050) — ลำดับ key = ลำดับงานซ้าย→ขวา (แท็บ/ตัวกรอง/timeline ใช้ลำดับนี้)
  * `DRAFT` รอยืนยัน (ค่าใน DB คงชื่อเดิม) · `CONFIRMED` ยืนยัน (ตัดสต็อกแล้ว) · `PREPARING` เตรียมจัดส่ง · `SHIPPED` จัดส่งแล้ว ·
  * `AWAITING_PICKUP` รอเข้ามารับ (เฉพาะรับเอง · SV-ADR-197 · `T-297`) · `RECEIVED` รับสินค้าแล้ว ·
- * `COMPLETED` เสร็จสิ้น (สถานะสุดท้ายถาวร · ล็อกทุกทางเขียน · SV-ADR-149 · `T-202`) · `CANCELLED` ยกเลิก (คืนสต็อกถ้าถืออยู่)
+ * `COMPLETED` เสร็จสิ้น (ขั้นท้ายสาย · ล็อกทุกทางเขียน · SV-ADR-149 · `T-202` — ย้อน/ยกเลิกได้เมื่อยืนยัน OTP · SV-ADR-220 · `T-352`) · `CANCELLED` ยกเลิก (คืนสต็อกถ้าถืออยู่)
  */
 export const OrderStatus = {
   DRAFT: 'DRAFT',
@@ -97,18 +97,73 @@ const ORDER_COMPLETABLE_FROM: Readonly<Record<DeliveryMethod, readonly OrderStat
  * กติกาเปลี่ยนสถานะ (SV-ADR-074 · SV-ADR-197) — **API ตรวจ** (ไม่ผ่าน → 409 `ORDER_STATUS_INVALID` details `{ from, to, method }`) และ **ปุ่ม/ตัวเลือกหน้าเว็บ** ใช้ตัวเดียวกัน
  * ฐาน SV-BASE = ไปสถานะอื่นได้ทุกตัว (ข้ามขั้น/ย้อนได้ · ยกเลิกจากสถานะใดก็ได้ · ย้อนจากยกเลิกได้) ยกเว้นตัวเอง — ระบบลูกจำกัดเองที่ฟังก์ชันนี้ที่เดียว
  * e-Donation: ปลายทางต้องอยู่ใน**สายของวิธีรับ**ของออเดอร์ หรือ `CANCELLED` (จัดส่งไป `AWAITING_PICKUP` / รับเองไป `PREPARING`/`SHIPPED` ไม่ได้) ·
- * `COMPLETED` เข้าได้จาก `ORDER_COMPLETABLE_FROM` ของวิธีนั้น · `COMPLETED → ไม่มี` (ไม่มีย้อน/ยกเลิก · SV-ADR-149) ·
+ * `COMPLETED` เข้าได้จาก `ORDER_COMPLETABLE_FROM` ของวิธีนั้น · ออกจาก `COMPLETED` = กติกาเดียวกับสถานะอื่น แต่ API บังคับ OTP (`orderStatusChangeNeedsOtp` · SV-ADR-220 · `T-352` — เดิม SV-ADR-149 ห้ามออก) ·
  * ต้นทางนอกสาย (ออเดอร์รับเองเดิมที่ค้าง `PREPARING`/`SHIPPED`) ไปสถานะในสายของตัวเองได้ (ไม่ติดตาย)
  * `canTransition('CONFIRMED', 'AWAITING_PICKUP', 'PICKUP')` → `true` · `canTransition('CONFIRMED', 'AWAITING_PICKUP', 'SHIPPING')` → `false`
  */
 export function canTransition(from: OrderStatus, to: OrderStatus, method: DeliveryMethod): boolean {
-  if (from === to || from === OrderStatus.COMPLETED) return false;
+  if (from === to) return false;
   if (to === OrderStatus.CANCELLED) return true;
   if (!isOrderStatusInFlow(to, method)) return false;
   return to !== OrderStatus.COMPLETED || (ORDER_COMPLETABLE_FROM[method] ?? []).includes(from);
 }
 
-/** ปลายทางที่ไปได้ทั้งหมดจาก `from` ของวิธีรับนั้น (เรียงตาม `OrderStatus`) — `orderTransitionsFor('COMPLETED', m)` → `[]` */
+// ── OTP ออกจาก "เสร็จสิ้น" (`SV-CR-038` §6 · SV-ADR-220 · `T-352`) ──────────────────────────────────────────────────
+
+/**
+ * เปลี่ยนสถานะครั้งนี้ต้องยืนยัน OTP ไหม — ออกจาก `COMPLETED` ไปสถานะอื่น (ทุกทางของ CMS: ทีละใบ · หลายใบ · ทางลัด confirm/ship/cancel) ·
+ * `orderStatusChangeNeedsOtp('COMPLETED', 'RECEIVED')` → `true` · ต้นทางอื่น/ไปสถานะเดิม → `false` (ไปได้ไหม = `canTransition` แยกกัน)
+ */
+export function orderStatusChangeNeedsOtp(from: OrderStatus, to: OrderStatus): boolean {
+  return from === OrderStatus.COMPLETED && to !== from;
+}
+
+/** จำนวนหลักของ OTP */
+export const ORDER_STATUS_OTP_LENGTH = 6;
+/** อายุ OTP (วินาที) */
+export const ORDER_STATUS_OTP_TTL_SECONDS = 600;
+/** ขอรหัสใหม่ของชุดเดิม (ผู้ใช้ + ออเดอร์ + สถานะปลายทาง) ได้เมื่อห่างจากครั้งก่อน ≥ เท่านี้ (วินาที) — เร็วกว่า = 429 `ORDER_STATUS_OTP_RATE_LIMITED` */
+export const ORDER_STATUS_OTP_RESEND_SECONDS = 60;
+/** เพดานจำนวนครั้งที่ขอ OTP ต่อผู้ใช้ใน 1 ชั่วโมง (ทุกชุดรวมกัน) — เกิน = 429 `ORDER_STATUS_OTP_RATE_LIMITED` */
+export const ORDER_STATUS_OTP_HOURLY_MAX = 10;
+/** ผิดครบจำนวนนี้ = ปิดรหัสชุดนั้น (ขอใหม่) */
+export const ORDER_STATUS_OTP_MAX_ATTEMPTS = 5;
+
+/**
+ * ช่องยืนยัน OTP ที่แนบกับคำขอเปลี่ยนสถานะ (`/status` · `/bulk-status` · `/confirm` · `/ship` · `/cancel`) — ไม่บังคับ:
+ * ใช้เฉพาะเมื่อมีออเดอร์ `COMPLETED` ที่จะเปลี่ยน · ไม่ส่ง = 409 `ORDER_COMPLETED_OTP_REQUIRED` `{ completedIds }` · ผิด = 422 `ORDER_STATUS_OTP_INVALID` `{ attemptsLeft }` ·
+ * หมดอายุ/ใช้แล้ว/ผิดครบ/ของผู้ใช้อื่น/คนละชุด = 422 `ORDER_STATUS_OTP_EXPIRED` `{ reason }` · ส่งมาโดยไม่มีออเดอร์ `COMPLETED` = ไม่ใช้ (ไม่เสียรหัส)
+ */
+export interface OrderStatusOtpProof {
+  /** ตัวเลข `ORDER_STATUS_OTP_LENGTH` หลัก */
+  otp?: string;
+  /** `challengeId` จาก `POST /orders/status-otp` */
+  otpChallengeId?: string;
+}
+
+/**
+ * body ของ `POST /orders/status-otp` (MAINTAIN) — ขอ OTP ทางอีเมลของผู้ใช้ที่ login อยู่ · ชุด = `orderIds` (ตัดซ้ำ · ≤ `BULK_STATUS_MAX_IDS`) + `status` —
+ * ต้องส่ง id ชุดเดียวกับคำขอเปลี่ยนสถานะที่จะแนบรหัส (ทีละใบ = `[id]` · หลายใบ = `ids` ของคำขอนั้น) · ไม่มีใบที่ต้อง OTP = 422 `ORDER_STATUS_OTP_NOT_REQUIRED`
+ */
+export interface OrderStatusOtpRequestInput {
+  orderIds: string[];
+  status: OrderStatus;
+}
+
+/** คำตอบของ `POST /orders/status-otp` — ขอใหม่ = ปิดรหัสเดิมของชุดเดียวกัน */
+export interface OrderStatusOtpChallenge {
+  challengeId: string;
+  /** ISO — รหัสหมดอายุ */
+  expiresAt: string;
+  /** ISO — ขอรหัสใหม่ของชุดนี้ได้ตั้งแต่เวลานี้ */
+  resendAfter: string;
+  /** อีเมลผู้รับแบบปิดบางส่วน เช่น `a***@example.com` */
+  emailMasked: string;
+  /** จำนวนออเดอร์ในชุดที่ต้อง OTP (สถานะ `COMPLETED` ณ ตอนขอ) */
+  completedCount: number;
+}
+
+/** ปลายทางที่ไปได้ทั้งหมดจาก `from` ของวิธีรับนั้น (เรียงตาม `OrderStatus`) — `orderTransitionsFor('COMPLETED', 'PICKUP')` → `[DRAFT, CONFIRMED, AWAITING_PICKUP, RECEIVED, CANCELLED]` (ต้อง OTP) */
 export function orderTransitionsFor(from: OrderStatus, method: DeliveryMethod): readonly OrderStatus[] {
   return ALL_ORDER_STATUSES.filter((to) => canTransition(from, to, method));
 }
@@ -738,7 +793,7 @@ export interface OrderUpdateInput {
  * ทั้งหมดอยู่ชุด (`batchNo`) เดียวกับใบนี้ → กลับเข้าชุด (รายการไม่เปลี่ยน) · อื่น ๆ (ชุดอื่น/ถูกลบ/สถานะอื่น) → 409 `ORDER_DONATION_RELINK_CONFLICT`
  * ทางลัดเดิม `/confirm` (→ CONFIRMED) · `/ship` (→ SHIPPED · `OrderShipInput`) · `/cancel` (→ CANCELLED · `OrderCancelInput`) เรียกตัวเดียวกัน
  */
-export interface OrderStatusChangeInput {
+export interface OrderStatusChangeInput extends OrderStatusOtpProof {
   status: OrderStatus;
   /** บังคับเมื่อ `status = CANCELLED` (≤ `ORDER_CANCEL_REASON_MAX_LENGTH` · ช่องว่างล้วน → 422 `{ field: 'reason', reason: 'REQUIRED' }`) · สถานะอื่นส่งมา → 422 `STATUS_MISMATCH` */
   reason?: string;
@@ -755,18 +810,230 @@ export interface OrderStatusChangeInput {
 }
 
 /** body ของ `POST /orders/:id/ship` (ทางลัดของ `/status` → `SHIPPED`) — ไม่บังคับเลขพัสดุ (ส่งเองได้) */
-export interface OrderShipInput {
+export interface OrderShipInput extends OrderStatusOtpProof {
   /** ขนส่งจากรายการ (`GET /shipping-carriers/options`) · ไม่ส่ง = ไม่เปลี่ยน · `null` = ล้าง (id + ชื่อ) · id ที่ปิดใช้งาน/ไม่พบ = 422 `field: 'carrierId'` (ยกเว้นเท่ากับค่าปัจจุบันของออเดอร์) */
   carrierId?: string | null;
   trackingNo?: string;
 }
 
 /** body ของ `POST /orders/:id/cancel` (ทางลัดของ `/status` → `CANCELLED`) — เหตุผลบังคับ ≤ `ORDER_CANCEL_REASON_MAX_LENGTH` */
-export interface OrderCancelInput {
+export interface OrderCancelInput extends OrderStatusOtpProof {
   reason: string;
 }
+
 
 /** body ของ `POST /orders/labels/printed` — หน้าพิมพ์ส่งหลัง `afterprint` (MAINTAIN) → `labelPrintedAt = now` · `labelPrintCount += 1` */
 export interface OrderLabelsPrintedInput {
   ids: string[];
+}
+
+// ── แจ้งเตือนผู้บริจาคทาง LINE เมื่อออเดอร์เปลี่ยนสถานะ (`SV-CR-038` §9 · SV-ADR-222 · `T-356`) ─────────────────────────────
+
+/** ความยาวสูงสุดของข้อความต่อสถานะ (ตัวอักษร · ก่อนแทนตัวแปร) */
+export const ORDER_LINE_NOTIFY_MESSAGE_MAX = 500;
+
+/**
+ * ตัวแปรในข้อความ — `{name}` ชื่อผู้บริจาค · `{orderNo}` เลขที่ออเดอร์ · `{status}` ชื่อสถานะแบบที่ผู้บริจาคเห็น (`ORDER_LINE_NOTIFY_STATUS_LABELS`) ·
+ * `{trackingNo}` เลขพัสดุ · `{carrier}` ขนส่ง · `{pickupDate}` วันที่นัดรับ (+ ช่วงเวลา) · `{pickupPlace}` สถานที่รับ ·
+ * ไม่มีชื่อหน่วยงานในระบบ (มีแต่ชื่อระบบ) จึงไม่มี `{orgName}` · ค่าว่าง = ตัดทั้งบรรทัด (`renderOrderLineNotifyMessage`)
+ */
+export const ORDER_LINE_NOTIFY_PLACEHOLDERS = ['name', 'orderNo', 'status', 'trackingNo', 'carrier', 'pickupDate', 'pickupPlace'] as const;
+export type OrderLineNotifyPlaceholder = (typeof ORDER_LINE_NOTIFY_PLACEHOLDERS)[number];
+export type OrderLineNotifyValues = Readonly<Record<OrderLineNotifyPlaceholder, string | null>>;
+
+/** ค่าของ 1 สถานะ — `enabled` = ส่งเมื่อออเดอร์**เข้า**สถานะนี้ · `message` = ข้อความ (มีตัวแปรได้) */
+export interface OrderLineNotifyRule {
+  enabled: boolean;
+  message: string;
+}
+/** ค่าของ `order.lineNotify` หลังอ่าน/ตรวจ — ครบทุก `OrderStatus` เสมอ */
+export type OrderLineNotifySettings = Record<OrderStatus, OrderLineNotifyRule>;
+
+/** ลำดับแถวในหน้าตั้งค่า = ลำดับ `OrderStatus` (ลำดับเดียวกับแท็บ/สีสถานะ) */
+export const ORDER_LINE_NOTIFY_STATUSES: readonly OrderStatus[] = ALL_ORDER_STATUSES;
+
+/** ชื่อสถานะที่ผู้บริจาคเห็น (หัวการ์ด + `{status}`) — ตรงกับป้ายขั้นของหน้า LINE OA (`liff.order.stage` ภาษาไทย) */
+export const ORDER_LINE_NOTIFY_STATUS_LABELS: Readonly<Record<OrderStatus, string>> = {
+  DRAFT: 'รอเจ้าหน้าที่ยืนยัน',
+  CONFIRMED: 'ยืนยันแล้ว',
+  PREPARING: 'กำลังจัดเตรียม',
+  SHIPPED: 'จัดส่งแล้ว',
+  AWAITING_PICKUP: 'รอเข้ามารับ',
+  RECEIVED: 'ได้รับแล้ว',
+  COMPLETED: 'เสร็จสิ้น',
+  CANCELLED: 'ยกเลิกแล้ว',
+};
+
+/** ข้อความเริ่มต้นของระบบต่อสถานะ (ไม่มีแถว/ค่าเสีย/ช่องว่าง = ใช้ตัวนี้ · ปุ่ม "คืนค่าข้อความเริ่มต้น") */
+export const ORDER_LINE_NOTIFY_DEFAULT_MESSAGES: Readonly<Record<OrderStatus, string>> = {
+  DRAFT: 'เรียน คุณ{name}\nได้รับคำขอของที่ระลึก ออเดอร์ {orderNo} แล้ว เจ้าหน้าที่จะตรวจสอบและยืนยันโดยเร็ว',
+  CONFIRMED: 'เรียน คุณ{name}\nออเดอร์ {orderNo} ได้รับการยืนยันแล้ว และกำลังเตรียมของที่ระลึกให้',
+  PREPARING: 'เรียน คุณ{name}\nออเดอร์ {orderNo} กำลังจัดเตรียมของที่ระลึกเพื่อจัดส่ง',
+  SHIPPED: 'เรียน คุณ{name}\nออเดอร์ {orderNo} จัดส่งแล้ว\nขนส่ง: {carrier}\nเลขพัสดุ: {trackingNo}\nได้รับของแล้ว กรุณากดยืนยันรับของในหน้าออเดอร์',
+  AWAITING_PICKUP: 'เรียน คุณ{name}\nของที่ระลึกของออเดอร์ {orderNo} พร้อมให้เข้ามารับแล้ว\nสถานที่: {pickupPlace}\nวันที่นัดรับ: {pickupDate}',
+  RECEIVED: 'เรียน คุณ{name}\nออเดอร์ {orderNo} ได้รับของเรียบร้อยแล้ว ขอบคุณที่ร่วมบริจาค',
+  COMPLETED: 'เรียน คุณ{name}\nออเดอร์ {orderNo} เสร็จสิ้นแล้ว ขอบคุณที่ร่วมบริจาค',
+  CANCELLED: 'เรียน คุณ{name}\nออเดอร์ {orderNo} ถูกยกเลิกแล้ว หากมีข้อสงสัย ติดต่อเจ้าหน้าที่ได้ทางแชทนี้',
+};
+
+/** ป้ายปุ่มของการ์ด (≤ 20 ตัวอักษรตามเพดานของ LINE) — เปิดหน้า detail ออเดอร์บนหน้า LINE OA */
+export const ORDER_LINE_NOTIFY_BUTTON_LABEL = 'ดูออเดอร์';
+
+/** `payload.card` ของข้อความ `CARD` ในห้อง Chat ที่ระบบส่งแจ้งสถานะออเดอร์ (แบบการ์ดของระบบลูก · `ChatCardPayload.card`) */
+export const ORDER_LINE_NOTIFY_CARD_KIND = 'ORDER_STATUS';
+
+/** ทุกสถานะปิด + ข้อความเริ่มต้น (= ไม่มีแถว/ค่าเสีย) */
+export function defaultOrderLineNotify(): OrderLineNotifySettings {
+  return Object.fromEntries(
+    ALL_ORDER_STATUSES.map((status) => [status, { enabled: false, message: ORDER_LINE_NOTIFY_DEFAULT_MESSAGES[status] }]),
+  ) as OrderLineNotifySettings;
+}
+
+/** `details.reason` ของ 422 ตอนบันทึก `order.lineNotify` (`details { field, reason, status, detail? }`) */
+export const OrderLineNotifyProblem = {
+  /** ไม่ใช่ object */
+  NOT_OBJECT: 'NOT_OBJECT',
+  /** key ไม่ใช่ `OrderStatus` */
+  UNKNOWN_STATUS: 'UNKNOWN_STATUS',
+  /** ค่าของสถานะไม่ใช่ `{ enabled: boolean, message?: string }` */
+  INVALID_ENTRY: 'INVALID_ENTRY',
+  /** เปิดแต่ข้อความว่าง */
+  REQUIRED: 'REQUIRED',
+  /** ยาวเกิน `ORDER_LINE_NOTIFY_MESSAGE_MAX` (`detail` = เพดาน) */
+  TOO_LONG: 'TOO_LONG',
+  /** มี `{ตัวแปร}` ที่ไม่รู้จัก (`detail` = ตัวแรกที่ผิด เช่น `{foo}`) */
+  UNKNOWN_PLACEHOLDER: 'UNKNOWN_PLACEHOLDER',
+} as const;
+export type OrderLineNotifyProblem = (typeof OrderLineNotifyProblem)[keyof typeof OrderLineNotifyProblem];
+
+export type OrderLineNotifyValidation =
+  | { ok: true; value: OrderLineNotifySettings }
+  | { ok: false; reason: OrderLineNotifyProblem; status: string | null; detail?: string | number };
+
+const LINE_NOTIFY_PLACEHOLDER_PATTERN = /\{([^{}]*)\}/g;
+
+function plainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/**
+ * ปัญหาของข้อความ 1 สถานะ (หน้าเว็บแสดงใต้ช่องทันที · API ตรวจซ้ำ) — ว่าง: เปิด = `REQUIRED` · ปิด = ใช้ได้ (เก็บเป็นข้อความเริ่มต้น) ·
+ * ยาวเกิน = `TOO_LONG` · ตัวแปรนอก `ORDER_LINE_NOTIFY_PLACEHOLDERS` = `UNKNOWN_PLACEHOLDER` (ตรวจแม้ปิด — ข้อความที่เก็บต้องส่งได้เสมอ)
+ */
+export function orderLineNotifyMessageProblem(
+  message: string,
+  enabled: boolean,
+): { reason: OrderLineNotifyProblem; detail?: string | number } | null {
+  const text = message.trim();
+  if (!text) return enabled ? { reason: OrderLineNotifyProblem.REQUIRED } : null;
+  if (text.length > ORDER_LINE_NOTIFY_MESSAGE_MAX) return { reason: OrderLineNotifyProblem.TOO_LONG, detail: ORDER_LINE_NOTIFY_MESSAGE_MAX };
+  for (const match of text.matchAll(LINE_NOTIFY_PLACEHOLDER_PATTERN)) {
+    if (!(ORDER_LINE_NOTIFY_PLACEHOLDERS as readonly string[]).includes(match[1].trim())) {
+      return { reason: OrderLineNotifyProblem.UNKNOWN_PLACEHOLDER, detail: match[0] };
+    }
+  }
+  return null;
+}
+
+/**
+ * ตรวจค่าที่จะบันทึก (`PATCH /settings/order` · ตัวเดียวกับหน้าเว็บ) — สถานะที่ไม่ส่ง = ปิด + ข้อความเริ่มต้น · ข้อความ trim ·
+ * ปิดและว่าง = เก็บข้อความเริ่มต้น · ผล = ครบทุกสถานะเสมอ
+ */
+export function validateOrderLineNotify(incoming: unknown): OrderLineNotifyValidation {
+  if (!plainObject(incoming)) return { ok: false, reason: OrderLineNotifyProblem.NOT_OBJECT, status: null };
+  const value = defaultOrderLineNotify();
+  for (const [key, entry] of Object.entries(incoming)) {
+    if (!ALL_ORDER_STATUSES.includes(key as OrderStatus)) return { ok: false, reason: OrderLineNotifyProblem.UNKNOWN_STATUS, status: key };
+    const status = key as OrderStatus;
+    if (!plainObject(entry) || typeof entry.enabled !== 'boolean' || (entry.message !== undefined && typeof entry.message !== 'string')) {
+      return { ok: false, reason: OrderLineNotifyProblem.INVALID_ENTRY, status };
+    }
+    const message = typeof entry.message === 'string' ? entry.message.trim() : '';
+    const problem = orderLineNotifyMessageProblem(message, entry.enabled);
+    if (problem) return { ok: false, reason: problem.reason, status, ...(problem.detail !== undefined ? { detail: problem.detail } : {}) };
+    value[status] = { enabled: entry.enabled, message: message || ORDER_LINE_NOTIFY_DEFAULT_MESSAGES[status] };
+  }
+  return { ok: true, value };
+}
+
+/**
+ * อ่านค่าที่เก็บไว้แบบทนค่าเสีย (API ก่อนส่ง · หน้าตั้งค่า) — ไม่มีแถว/`null`/ไม่ใช่ object = ปิดทุกสถานะ + ข้อความเริ่มต้น ·
+ * สถานะที่ค่าเสีย (ไม่ใช่ object · ข้อความผิดกติกา — แก้ตรง DB) = สถานะนั้นปิด + ข้อความเริ่มต้น · เปิดเฉพาะ `enabled === true`
+ */
+export function readOrderLineNotify(raw: unknown): OrderLineNotifySettings {
+  const value = defaultOrderLineNotify();
+  if (!plainObject(raw)) return value;
+  for (const status of ALL_ORDER_STATUSES) {
+    const entry = raw[status];
+    if (!plainObject(entry) || (entry.message !== undefined && typeof entry.message !== 'string')) continue;
+    const enabled = entry.enabled === true;
+    const message = typeof entry.message === 'string' ? entry.message.trim() : '';
+    if (orderLineNotifyMessageProblem(message, enabled)) continue;
+    value[status] = { enabled, message: message || ORDER_LINE_NOTIFY_DEFAULT_MESSAGES[status] };
+  }
+  return value;
+}
+
+const THAI_SHORT_MONTHS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
+
+/** `YYYY-MM-DD` → `20 ธ.ค. 2569` (พ.ศ.) · รูปแบบอื่น = คืนตามเดิม */
+export function orderLineNotifyDate(date: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(date.trim());
+  if (!match) return date.trim();
+  const month = THAI_SHORT_MONTHS[Number(match[2]) - 1];
+  return month ? `${Number(match[3])} ${month} ${Number(match[1]) + 543}` : date.trim();
+}
+
+/** ค่าตัวแปรจากออเดอร์ (หลังเปลี่ยนสถานะ) — ช่องว่าง/ไม่มี = `null` · `{pickupDate}` = วันที่ (พ.ศ.) + ช่วงเวลา */
+export function orderLineNotifyValues(order: {
+  orderNo: string;
+  status: OrderStatus;
+  donorName: string | null;
+  trackingNo: string | null;
+  shippingCarrier: string | null;
+  delivery?: { pickup: { date: string | null; timeSlot: string | null; locationName: string | null } | null } | null;
+}): OrderLineNotifyValues {
+  const text = (value: string | null | undefined) => (value ?? '').trim() || null;
+  const pickup = order.delivery?.pickup ?? null;
+  const date = text(pickup?.date);
+  const when = [date ? orderLineNotifyDate(date) : null, text(pickup?.timeSlot)].filter(Boolean).join(' · ');
+  return {
+    name: text(order.donorName),
+    orderNo: text(order.orderNo),
+    status: ORDER_LINE_NOTIFY_STATUS_LABELS[order.status] ?? null,
+    trackingNo: text(order.trackingNo),
+    carrier: text(order.shippingCarrier),
+    pickupDate: when || null,
+    pickupPlace: text(pickup?.locationName),
+  };
+}
+
+/**
+ * แทนตัวแปร — **บรรทัดที่มีตัวแปรไม่มีค่า = ตัดทั้งบรรทัด** (เช่น "เลขพัสดุ: {trackingNo}" ตอนยังไม่มีเลข · ไม่เหลือ `{…}` หรือป้ายลอย) ·
+ * ตัดทุกบรรทัดจนว่าง = แทนค่าว่างทั้งข้อความแล้วรวมช่องว่างซ้ำ · บรรทัดว่างติดกันเกิน 1 = เหลือ 1
+ */
+export function renderOrderLineNotifyMessage(template: string, values: OrderLineNotifyValues): string {
+  const valueOf = (name: string) => ((values as Readonly<Record<string, string | null>>)[name.trim()] ?? '').trim();
+  const kept: string[] = [];
+  for (const line of template.split(/\r?\n/)) {
+    let missing = false;
+    const rendered = line.replace(LINE_NOTIFY_PLACEHOLDER_PATTERN, (_, name: string) => {
+      const value = valueOf(name);
+      if (!value) missing = true;
+      return value;
+    });
+    if (!missing) kept.push(rendered.trimEnd());
+  }
+  const text = kept.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  if (text) return text;
+  return template
+    .replace(LINE_NOTIFY_PLACEHOLDER_PATTERN, (_, name: string) => valueOf(name))
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+}
+
+/** หน้า detail ออเดอร์บนหน้า LINE OA — `https://liff.line.me/<LIFF ID>/profile/orders/<id>` · ไม่มี LIFF ID = `null` (การ์ดไม่มีปุ่ม) */
+export function orderLineNotifyLiffUrl(liffId: string | null | undefined, orderId: string): string | null {
+  const id = (liffId ?? '').trim();
+  return id ? `https://liff.line.me/${encodeURIComponent(id)}/profile/orders/${encodeURIComponent(orderId)}` : null;
 }

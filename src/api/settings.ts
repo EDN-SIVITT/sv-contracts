@@ -1,4 +1,4 @@
-import type { LineChannel } from '../enums/line';
+import { LINE_CHANNELS, type LineChannel } from '../enums/line';
 import { LIFF_LOCALES } from './liff';
 import { PAGINATION_OPTIONS } from './response';
 import { SMS_PROVIDERS, SmsProvider } from './sms';
@@ -196,6 +196,11 @@ export const SettingKey = {
   ORDER_PICKUP_HOLIDAYS: 'order.pickupHolidays',
   ORDER_PICKUP_MAX_DAYS_AHEAD_ENABLED: 'order.pickupMaxDaysAheadEnabled',
   ORDER_PICKUP_MAX_DAYS_AHEAD: 'order.pickupMaxDaysAhead',
+  /**
+   * แจ้งเตือนผู้บริจาคทาง LINE เมื่อออเดอร์เปลี่ยนสถานะ (JSON `OrderLineNotifySettings` = `{ [OrderStatus]: { enabled, message } }` · `SV-CR-038` §9 · SV-ADR-222 · `0079`) —
+   * บันทึกผ่าน `PATCH /settings/order` (ตรวจ `validateOrderLineNotify` · ค่าเสีย 422) · ไม่มีแถว/`null`/ค่าเสีย = **ปิดทุกสถานะ** + ข้อความเริ่มต้น (`readOrderLineNotify`)
+   */
+  ORDER_LINE_NOTIFY: 'order.lineNotify',
   /** คำนำหน้าเลขที่รายการบริจาค 0–10 ตัว (ว่างได้) — `REQ-SET-046` · ค่าเริ่มต้น `DON` */
   DONATION_NO_PREFIX: 'donation.noPrefix',
   /** จำนวนหลักขั้นต่ำของเลขลำดับรายการบริจาค 1–12 — `REQ-SET-047` · ค่าเริ่มต้น 6 (`DON000001`) · เลขที่ออกแล้วไม่เปลี่ยน */
@@ -252,6 +257,13 @@ export const SettingKey = {
    */
   LIFF_PROFILE_COVER_IMAGE: 'liff.profileCoverImage',
   LIFF_PAGE_BACKGROUND_IMAGE: 'liff.pageBackgroundImage',
+  /** รูปพื้นหลังการ์ดยอดบริจาคสะสม (JSON descriptor · ช่อง `summary-card` · `SV-CR-038` §8 · SV-ADR-221 · `0078`) — managed แบบ 2 ช่องข้างบน */
+  LIFF_SUMMARY_CARD_IMAGE: 'liff.summaryCardImage',
+  /**
+   * ค่าแสดงผลของ 2 การ์ดบนสุดของ "บัญชีของฉัน" (JSON `LiffCardStyles` · SV-ADR-221 · `0078`) — บันทึกผ่าน `PATCH /settings/liff` ·
+   * ตรวจด้วย `validateLiffCardStyles` (ค่าเสีย 422) · `null`/ไม่มีแถว/ค่าเสีย = ค่าเริ่มต้น (หน้าตาเดิม)
+   */
+  LIFF_CARD_STYLES: 'liff.cardStyles',
   /** แสดงปุ่มเปลี่ยนภาษา (TH/EN) บนหัวหน้า LINE OA — ค่าเริ่มต้น `true` · ปิด = ใช้ `liff.defaultLocale` เสมอ (SV-ADR-132) */
   LIFF_LANGUAGE_SWITCHER_ENABLED: 'liff.languageSwitcherEnabled',
   /** ภาษาหลักของหน้า LINE OA `th`/`en` (บังคับ · ค่าอื่น 422) — เปิดปุ่ม = ภาษาเริ่มต้นก่อนผู้บริจาคเลือกเอง · ปิดปุ่ม = ภาษาที่ใช้เสมอ · ค่าเริ่มต้น `th` */
@@ -555,6 +567,7 @@ export const MANAGED_SETTING_KEYS: readonly string[] = [
   // SV-ADR-132 — รูปธีมหน้า LINE OA (`/settings/liff/images/:slot`)
   SettingKey.LIFF_PROFILE_COVER_IMAGE,
   SettingKey.LIFF_PAGE_BACKGROUND_IMAGE,
+  SettingKey.LIFF_SUMMARY_CARD_IMAGE,
   // SV-ADR-189 — ธีมสีหน้า LINE OA (`/settings/liff/themes`)
   SettingKey.LIFF_COLOR_THEMES,
 ];
@@ -600,3 +613,58 @@ export const LINE_SETTING_FIELDS = [
 ] as const;
 export type LineSettingField = (typeof LINE_SETTING_FIELDS)[number];
 
+/** field ของปุ่ม Rich menu ที่เลือกเอง — อยู่นอก `LINE_SETTING_FIELDS` (ไม่ใช่ช่องกรอกของการ์ด LINE · วาด/บันทึกใน `LiffRichMenuSection`) */
+const LINE_RICH_MENU_PAGES_FIELD = 'richMenuPages';
+
+/**
+ * ปุ่ม Rich menu ของ LINE OA ที่ผู้ดูแลเลือก + เรียงเอง (`SV-CR-038` §1 · SV-ADR-218 · `T-354`) — ค่าต่อ channel (LIFF ID ต่อ channel)
+ * `line.<channel>.richMenuPages` (JSON `LiffRichMenuPage[]` · แถวจาก `0077`) · เช่น `lineRichMenuPagesKey('MAIN')` → `'line.main.richMenuPages'`
+ */
+export function lineRichMenuPagesKey(channel: LineChannel): string {
+  return `line.${channel.toLowerCase()}.${LINE_RICH_MENU_PAGES_FIELD}`;
+}
+
+/** key นี้เป็นปุ่ม Rich menu ของ channel ใดก็ได้ไหม (API ใช้เลือกตัวตรวจตอน `PATCH /settings/line`) */
+export function isLineRichMenuPagesKey(key: string): boolean {
+  return LINE_CHANNELS.some((channel) => lineRichMenuPagesKey(channel) === key);
+}
+
+/**
+ * หน้า LIFF ที่ใช้เป็นปุ่ม Rich menu ได้ — ชื่อ = `LiffPage` ของเว็บ (path ต่อท้าย `https://liff.line.me/<LIFF ID>/`) · ทุกหน้ามีลิงก์ให้คัดลอกเสมอ
+ * ไม่ว่าจะถูกเลือกหรือไม่ · **เพิ่มหน้าใหม่** = เพิ่มชื่อที่นี่ + ไอคอนใน `LiffRichMenuSection` + `settings.line.richMenu.buttons/descriptions.<หน้า>` (th/en)
+ */
+export const LIFF_RICH_MENU_PAGES = ['profile', 'donate', 'souvenirs', 'contacts', 'campaigns', 'news', 'orders'] as const;
+export type LiffRichMenuPage = (typeof LIFF_RICH_MENU_PAGES)[number];
+
+/** ไม่เคยตั้ง / ค่าเสีย = 6 ปุ่มเดิมตามลำดับเดิม (แม่แบบ 3×2 · `SV-CR-027` §1) — ค่าเริ่มต้นของแถวใน `0077` ด้วย */
+export const LIFF_RICH_MENU_DEFAULT_PAGES: readonly LiffRichMenuPage[] = ['profile', 'donate', 'souvenirs', 'contacts', 'campaigns', 'news'];
+
+/** ปุ่มมากสุด = จำนวนช่องมากสุดของแม่แบบใน LINE Official Account Manager (5 ปุ่มบันทึกได้ แต่ไม่มีแม่แบบ — การ์ดบอกให้เลือก 4 หรือ 6) */
+export const LIFF_RICH_MENU_MAX_BUTTONS = 6;
+
+/**
+ * ตรวจค่าปุ่ม Rich menu (API ตอนบันทึก = 422 · เว็บก่อนส่ง): array ของชื่อใน `LIFF_RICH_MENU_PAGES` · ไม่ซ้ำ · 1 – `LIFF_RICH_MENU_MAX_BUTTONS` ปุ่ม ·
+ * `index` = ตำแหน่งที่ผิด (`null` = ทั้งค่า)
+ */
+export function validateLiffRichMenuPages(
+  value: unknown,
+):
+  | { ok: true; pages: LiffRichMenuPage[] }
+  | { ok: false; reason: 'NOT_ARRAY' | 'EMPTY' | 'TOO_MANY' | 'UNKNOWN_PAGE' | 'DUPLICATE'; index: number | null } {
+  if (!Array.isArray(value)) return { ok: false, reason: 'NOT_ARRAY', index: null };
+  if (value.length === 0) return { ok: false, reason: 'EMPTY', index: null };
+  if (value.length > LIFF_RICH_MENU_MAX_BUTTONS) return { ok: false, reason: 'TOO_MANY', index: LIFF_RICH_MENU_MAX_BUTTONS };
+  const pages: LiffRichMenuPage[] = [];
+  for (const [index, page] of value.entries()) {
+    if (!(LIFF_RICH_MENU_PAGES as readonly unknown[]).includes(page)) return { ok: false, reason: 'UNKNOWN_PAGE', index };
+    if (pages.includes(page as LiffRichMenuPage)) return { ok: false, reason: 'DUPLICATE', index };
+    pages.push(page as LiffRichMenuPage);
+  }
+  return { ok: true, pages };
+}
+
+/** อ่านแบบทนค่าเสีย — ไม่มีแถว / `null` / ค่าเสีย (แก้ตรง DB · หน้าที่ถูกถอดออกจากโค้ด) = `LIFF_RICH_MENU_DEFAULT_PAGES` (หน้าตาเดิมทุกอย่าง) */
+export function readLiffRichMenuPages(value: unknown): readonly LiffRichMenuPage[] {
+  const result = validateLiffRichMenuPages(value);
+  return result.ok ? result.pages : LIFF_RICH_MENU_DEFAULT_PAGES;
+}

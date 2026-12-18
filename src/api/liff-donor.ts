@@ -1,4 +1,4 @@
-import type { DeliveryInput, DeliveryMethod, DeliveryView, PickupConfig } from './delivery';
+import type { DeliveryInput, DeliveryMethod, DeliveryView, PickupConfig, PickupView } from './delivery';
 import type { DonationEvidenceKind, DonationSource, DonationStatus, SlipFileKind } from './donations';
 import type { SouvenirEligibilityMode } from './fundraising-souvenirs';
 import type { OrderStatus } from './orders';
@@ -358,6 +358,27 @@ export interface LiffOrderListItem {
   /** มาจากรายการบริจาค (`source_donation_id`) · แยกส่ง = `splitNo`/`splitTotal` (ใบที่ k จาก N) */
   donation: { id: string; donationNo: string; splitNo: number | null; splitTotal: number | null } | null;
   rating: LiffOrderRatingView | null;
+}
+
+/**
+ * กลุ่มของหน้า LIFF "สถานะออเดอร์" (`SV-CR-038` §1 · SV-ADR-218 · `T-353`) — `GET …/donor/orders?group=` (ไม่ส่ง = list เดิมทุกไบต์ รวม `CANCELLED`) ·
+ * `active` = กำลังดำเนินการ · `received` = ได้รับแล้ว · **`CANCELLED` ไม่อยู่กลุ่มไหน** (ไม่ออกจาก API เมื่อขอแบบมีกลุ่ม)
+ */
+export const LiffOrderGroup = { ACTIVE: 'active', RECEIVED: 'received' } as const;
+export type LiffOrderGroup = (typeof LiffOrderGroup)[keyof typeof LiffOrderGroup];
+
+/** สถานะในแต่ละกลุ่ม (ค่าเดียวกับ `OrderStatus` — เขียนเป็นข้อความกัน import วน) */
+export const LIFF_ORDER_GROUP_STATUSES = {
+  active: ['DRAFT', 'CONFIRMED', 'PREPARING', 'SHIPPED', 'AWAITING_PICKUP'],
+  received: ['RECEIVED', 'COMPLETED'],
+} as const satisfies Record<LiffOrderGroup, readonly OrderStatus[]>;
+
+/** จำนวนออเดอร์ของผู้บริจาคต่อกลุ่ม (ไม่รวมที่ลบ · ไม่รวม `CANCELLED`) — `meta.groups` ของ list แบบมีกลุ่ม */
+export type LiffOrderGroupCounts = Record<LiffOrderGroup, number>;
+
+/** แถวของ list แบบมีกลุ่ม — แถวเดิม + ที่นัดรับ (บรรทัดชวนทำของการ์ด "รอเข้ามารับ") · จัดส่ง = `null` */
+export interface LiffOrderStatusItem extends LiffOrderListItem {
+  pickup: PickupView | null;
 }
 
 export interface LiffOrderDetailView extends LiffOrderListItem {

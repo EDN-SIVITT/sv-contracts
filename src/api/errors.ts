@@ -150,7 +150,7 @@ export const ErrorCode = {
   /** สต็อกไม่พอ — ปรับยอด lot ติดลบ หรือยืนยันออเดอร์แล้ว lot รวมไม่พอ (rollback ทั้ง transaction) — 422 `details { souvenirId, code, name, requested, available }` */
   STOCK_INSUFFICIENT: 'STOCK_INSUFFICIENT',
   /**
-   * เปลี่ยนสถานะออเดอร์ไม่ผ่าน `canTransition(from, to, method)` (ไปสถานะเดิม · ออกจาก `COMPLETED` · ปลายทางนอกสายของวิธีรับ · เข้า `COMPLETED` จากสถานะที่ไม่อนุญาต · SV-ADR-197)
+   * เปลี่ยนสถานะออเดอร์ไม่ผ่าน `canTransition(from, to, method)` (ไปสถานะเดิม · ปลายทางนอกสายของวิธีรับ · เข้า `COMPLETED` จากสถานะที่ไม่อนุญาต · SV-ADR-197)
    * — 409 `details { from, to, method }` · ยกเลิกจากรายการบริจาคเมื่อออเดอร์ไม่อยู่ใน `ORDER_OPEN_STATUSES` · ผู้บริจาคกด "ได้รับแล้ว" ที่ไม่ใช่ `SHIPPED` — 409 `details { from, to }`
    */
   ORDER_STATUS_INVALID: 'ORDER_STATUS_INVALID',
@@ -179,6 +179,17 @@ export const ErrorCode = {
   ORDER_LINKED_TO_DONATION: 'ORDER_LINKED_TO_DONATION',
   /** อ้างอิงรายการบริจาค (`sourceDonationId`) ให้ออเดอร์ที่อ้างอิง/ออกจากรายการบริจาคอยู่แล้ว (`T-117` · SV-ADR-079) — 409 `details { donationId, donationNo }` · เปลี่ยนไม่ได้ ต้องยกเลิกออเดอร์ */
   ORDER_DONATION_ALREADY_LINKED: 'ORDER_DONATION_ALREADY_LINKED',
+  // ── OTP ออกจาก "เสร็จสิ้น" (`SV-CR-038` §6 · SV-ADR-220 · `T-352`) — `OrderStatusOtpProof` ──
+  /** เปลี่ยนสถานะออเดอร์ `COMPLETED` โดยไม่แนบ OTP — 409 `details { completedIds }` (ใบในคำขอที่เป็นเสร็จสิ้น) · ไม่มีอะไรถูกเขียน · เว็บเปิดขั้น OTP */
+  ORDER_COMPLETED_OTP_REQUIRED: 'ORDER_COMPLETED_OTP_REQUIRED',
+  /** OTP ไม่ตรง — 422 `details { attemptsLeft }` (0 = รหัสนี้ถูกปิด ต้องขอใหม่) */
+  ORDER_STATUS_OTP_INVALID: 'ORDER_STATUS_OTP_INVALID',
+  /** รหัสใช้ไม่ได้แล้ว — 422 `details { reason }` `EXPIRED` หมดอายุ · `USED` ใช้แล้ว/ขอรหัสใหม่แทน · `LOCKED` ผิดครบ · `NOT_FOUND` ไม่พบ/ของผู้ใช้อื่น · `SCOPE_MISMATCH` คนละชุดออเดอร์/สถานะ */
+  ORDER_STATUS_OTP_EXPIRED: 'ORDER_STATUS_OTP_EXPIRED',
+  /** ขอ OTP ถี่เกิน (ชุดเดิม < `ORDER_STATUS_OTP_RESEND_SECONDS` · เกิน `ORDER_STATUS_OTP_HOURLY_MAX`/ชม.) — 429 `details { retryAfterSeconds }` */
+  ORDER_STATUS_OTP_RATE_LIMITED: 'ORDER_STATUS_OTP_RATE_LIMITED',
+  /** ขอ OTP ให้ชุดที่ไม่มีออเดอร์ต้อง OTP (ไม่มี `COMPLETED` ที่เปลี่ยนไปสถานะนั้นได้) — 422 · เปลี่ยนสถานะได้เลย */
+  ORDER_STATUS_OTP_NOT_REQUIRED: 'ORDER_STATUS_OTP_NOT_REQUIRED',
   // ── รายชื่อขนส่ง (`T-096` · REQ-SET-049 · ตั้งค่า → ออเดอร์) ──
   /** ชื่อขนส่งซ้ำกับแถวที่ยังไม่ลบ (ไม่สนตัวพิมพ์) — 422 `details { field: 'name', name }` */
   SHIPPING_CARRIER_NAME_TAKEN: 'SHIPPING_CARRIER_NAME_TAKEN',
@@ -366,6 +377,8 @@ export const ErrorCode = {
   PARCEL_ORDER_NOT_LINKABLE: 'PARCEL_ORDER_NOT_LINKABLE',
   /** ออเดอร์มีพัสดุอื่นผูกอยู่แล้ว + ไม่ได้ส่ง `confirmAdditional: true` — 409 `details { trackingNos }` · ยืนยันแล้วส่งซ้ำ */
   PARCEL_ORDER_HAS_PARCEL: 'PARCEL_ORDER_HAS_PARCEL',
+  /** แก้/เพิ่มพัสดุด้วยเลขที่พัสดุอื่น (ยังไม่ลบ) ใช้อยู่ — 409 `details { field: 'trackingNo', trackingNo, existing: ParcelTrackingOwner | null }` (`SV-CR-038` §3 · `T-349`) */
+  PARCEL_TRACKING_NO_TAKEN: 'PARCEL_TRACKING_NO_TAKEN',
   // ── ธีมสีหน้า LINE OA (`T-279` · SV-ADR-189) — ไม่พบธีม = `NOT_FOUND` · ยังไม่รัน `0070` = `SETTING_NOT_INSTALLED` ──
   /** ชื่อธีมซ้ำกับธีมอื่น (ไม่สนตัวพิมพ์) — 422 `details { field: 'name', name }` */
   LIFF_COLOR_THEME_NAME_TAKEN: 'LIFF_COLOR_THEME_NAME_TAKEN',

@@ -363,17 +363,35 @@ export interface ParcelListResponse extends ApiListResponse<ParcelView> {
 
 // ── ผูก/เลิกผูก/ลบ (`T-337` · SV-ADR-213) ─────────────────────────────────────────────────────────
 
-/** สถานะออเดอร์ที่ผูกพัสดุได้ (+ ยังไม่ลบ + `delivery_method = SHIPPING`) — นอกนี้ 409 `PARCEL_ORDER_NOT_LINKABLE { status, deliveryMethod }` */
+/**
+ * สถานะออเดอร์ที่ผูกพัสดุได้**จากฝั่งพัสดุ** (popup ผูก · `POST /parcels/:id/link` · แนะนำ/ค้นหา) (+ ยังไม่ลบ + `delivery_method = SHIPPING`) —
+ * นอกนี้ 409 `PARCEL_ORDER_NOT_LINKABLE { status, deliveryMethod }` · `DRAFT` เพิ่มใน `SV-CR-038` §7 (`T-350` · SV-ADR-219)
+ */
 export const PARCEL_LINKABLE_ORDER_STATUSES: readonly OrderStatus[] = [
+  OrderStatus.DRAFT,
   OrderStatus.CONFIRMED,
   OrderStatus.PREPARING,
   OrderStatus.SHIPPED,
   OrderStatus.RECEIVED,
 ];
 
+/**
+ * สถานะที่ผูกพัสดุได้**จากฝั่งออเดอร์** (`parcelId` ใน create/update/status · SV-ADR-216) — คงกติกาเดิม (ร่างผูกไม่ได้ · เว็บซ่อน/บล็อกตัวเลือกตอนเป็นร่าง) ·
+ * แยกจาก `PARCEL_LINKABLE_ORDER_STATUSES` เพื่อไม่ให้การเพิ่ม `DRAFT` ฝั่งพัสดุเปลี่ยนพฤติกรรมฝั่งออเดอร์ (`T-350`)
+ */
+export const ORDER_PARCEL_LINKABLE_STATUSES: readonly OrderStatus[] = [
+  OrderStatus.CONFIRMED,
+  OrderStatus.PREPARING,
+  OrderStatus.SHIPPED,
+  OrderStatus.RECEIVED,
+];
+
+/** สถานะ "ปิดแล้ว" ที่ `order-search` คืน**ท้ายสุด**ให้เห็นแต่ผูกไม่ได้ (`linkable: false` · ผูก = 409 · `T-350`) — `CANCELLED` = "ปฏิเสธ" ในคำสั่งเจ้าของ (Q-187) */
+export const PARCEL_CLOSED_ORDER_STATUSES: readonly OrderStatus[] = [OrderStatus.COMPLETED, OrderStatus.CANCELLED];
+
 /** `GET /parcels/:id/order-suggestions` ≤ 3 ใบ */
 export const PARCEL_ORDER_SUGGESTIONS_MAX = 3;
-/** `GET /parcels/:id/order-search?q=` ≤ 20 ใบ · q ≥ 2 ตัว */
+/** `GET /parcels/:id/order-search?q=` ≤ 20 ใบ**รวม** (ผูกได้ก่อนเต็มที่ · ปิดแล้วเติมช่องที่เหลือ — ไม่เบียดกลุ่มผูกได้) · q ≥ 2 ตัว */
 export const PARCEL_ORDER_SEARCH_MAX = 20;
 export const PARCEL_ORDER_SEARCH_MIN_QUERY = 2;
 export const PARCEL_ORDER_SEARCH_MAX_QUERY = 100;
@@ -402,6 +420,8 @@ export interface ParcelOrderCandidate {
   /** พัสดุที่ผูกออเดอร์นี้อยู่แล้ว (ไม่ว่าง = แสดงจาง + ยืนยัน "ผูกเพิ่ม") */
   linkedParcels: { trackingNo: string }[];
   match: { firstName: ParcelNameMatch; postcode: boolean };
+  /** ผูกได้ไหม (`T-350`) — `false` = สถานะใน `PARCEL_CLOSED_ORDER_STATUSES` (อยู่ท้ายผลค้นหา · เว็บแสดงจาง + ปุ่มผูก disabled) · แนะนำ = `true` เสมอ */
+  linkable: boolean;
 }
 
 /**
@@ -527,4 +547,158 @@ export interface ParcelLookupResponse {
   suggestions: ParcelLookupRow[];
   /** โหมดค้นหา (มี `q`) — `AVAILABLE` → `LINKED_HERE` → `LINKED_OTHER` */
   results: ParcelLookupRow[];
+}
+
+// ── แก้ไข/เพิ่มพัสดุรายชิ้น (`SV-CR-038` §3–§4 · SV-ADR-219 · `T-349`) ─────────────────────────────
+
+/** ค่าบริการ (บาท) สูงสุดในหน่วยสตางค์ — กติกาเดียวกับตอนนำเข้า */
+export const PARCEL_SERVICE_FEE_MAX_MINOR = 9_999_999_999;
+/** น้ำหนัก (กก.) สูงสุดในหน่วยกรัม — กติกาเดียวกับตอนนำเข้า */
+export const PARCEL_WEIGHT_MAX_MINOR = 99_999_999;
+/** ความยาวข้อความต่อช่องของฟอร์มที่ API รับ (กันข้อความยาวผิดปกติ · 400) — เกินกติกาของช่องแต่ไม่ถึงนี้ = 422 ใต้ช่อง */
+export const PARCEL_INPUT_TEXT_MAX = 1000;
+
+const ZERO_WIDTH = /[​-‍﻿]/g;
+const ISO_DATE_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/;
+
+/** ข้อความบรรทัดเดียว — ตัด zero-width · ช่องว่าง/ขึ้นบรรทัดหลายตัว = 1 · trim (เซลล์ในไฟล์นำเข้า + ฟอร์ม) */
+export function cleanParcelText(text: string): string {
+  return text.replace(ZERO_WIDTH, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/** เลขพัสดุแบบที่เก็บ — ตัดช่องว่าง/zero-width ทุกตัว + ตัวพิมพ์ใหญ่ (นำเข้า · ฟอร์มแก้/เพิ่ม · ตรวจเลขซ้ำ) */
+export function normalizeParcelTrackingNo(text: string): string {
+  return text.replace(ZERO_WIDTH, '').replace(/\s+/g, '').toUpperCase();
+}
+
+/** ตัวเลข → หน่วยย่อย (× 10^scale ปัดครึ่งขึ้น) · ติดลบ/ไม่ใช่ตัวเลข/เกินเพดาน = `null` */
+export function parcelMinorOf(num: number, scale: number, maxMinor: number): number | null {
+  if (!Number.isFinite(num) || num < 0) return null;
+  const minor = Math.round(num * 10 ** scale + 1e-7);
+  return minor > maxMinor ? null : minor;
+}
+
+/** ข้อความทศนิยม ≥ 0 → หน่วยย่อย · ตัด `,`/ช่องว่าง/zero-width · ว่าง = `'BLANK'` · อ่านไม่ได้/ติดลบ/เกินเพดาน = `null` */
+export function parcelDecimalMinor(text: string, scale: number, maxMinor: number): number | 'BLANK' | null {
+  const cleaned = text.replace(ZERO_WIDTH, '').replace(/[,\s]/g, '');
+  if (cleaned === '') return 'BLANK';
+  if (!/^\d+(\.\d+)?$|^\.\d+$/.test(cleaned)) return null;
+  return parcelMinorOf(Number(cleaned), scale, maxMinor);
+}
+
+/** รหัสไปรษณีย์ 5 หลักจากข้อความ (`10260` · `10260.0`) — อ่านไม่ได้ = `null` */
+export function parcelPostcodeOf(text: string): string | null {
+  const cleaned = text.replace(ZERO_WIDTH, '').trim().replace(/\.0+$/, '');
+  return /^\d{5}$/.test(cleaned) ? cleaned : null;
+}
+
+/** หน่วยย่อย → ข้อความทศนิยม (`4300, 2` → `"43.00"`) */
+export function formatParcelMinor(minor: number, scale: number): string {
+  const sign = minor < 0 ? '-' : '';
+  const digits = String(Math.abs(Math.round(minor))).padStart(scale + 1, '0');
+  return `${sign}${digits.slice(0, -scale)}.${digits.slice(-scale)}`;
+}
+
+/**
+ * `PATCH /parcels/:id` (แก้ · parcels MAINTAIN → 200) · `POST /parcel-imports/:id/parcels` (เพิ่มในชุด · MAINTAIN → 201) — ตอบ `ParcelView`
+ * ค่าเป็นข้อความตามที่กรอก ตรวจด้วย `checkParcelInput` (กติกาเดียวกับตอนนำเข้า · ใช้ทั้งเว็บและ API) · ขนส่ง = ของชุดนำเข้า (ส่งไม่ได้ · SV-ADR-219)
+ * ไม่ผ่าน = 422 `VALIDATION_FAILED { field, reason, issues: ParcelPreviewIssue[] }` · เลขซ้ำกับพัสดุอื่นที่ยังไม่ลบ = 409 `PARCEL_TRACKING_NO_TAKEN`
+ * แก้: ไม่มีช่องเปลี่ยน = ไม่เขียน/ไม่ audit · เปลี่ยนเลขของชิ้นที่ผูก → เลขในออเดอร์ตามเฉพาะเมื่อชิ้นนี้เป็นคน sync และค่ายังเท่าเลขเดิม
+ */
+export interface ParcelInput {
+  trackingNo: string;
+  recipientName: string;
+  postcode: string;
+  /** บาท (`"43"` · `"43.50"`) */
+  serviceFee: string;
+  /** กก. (`"0.5"`) */
+  weightKg: string;
+  /** วันเวลาฝากส่ง ISO 8601 (มี timezone) */
+  postedAt: string;
+}
+
+/** ผลตรวจ `ParcelInput` — ค่าหลังทำความสะอาด (ช่องที่ผิด = ข้อความดิบ/`null`) + ปัญหาเรียงตามลำดับช่องแบบตอนนำเข้า */
+export interface ParcelInputCheck {
+  trackingNo: string;
+  recipientName: string;
+  postcode: string;
+  serviceFeeMinor: number | null;
+  weightMinor: number | null;
+  postedAt: Date | null;
+  issues: ParcelPreviewIssue[];
+}
+
+/** วันเวลาฝากส่งจาก ISO — ว่าง `REQUIRED` · รูปแบบผิด/ปีนอก 1900–9999 `FORMAT` */
+export function parcelPostedAtOf(iso: string): Date | ParcelPreviewIssueReason {
+  const text = iso.trim();
+  if (text === '') return ParcelPreviewIssueReason.REQUIRED;
+  const date = ISO_DATE_TIME.test(text) ? new Date(text) : null;
+  if (!date || Number.isNaN(date.getTime())) return ParcelPreviewIssueReason.FORMAT;
+  const year = date.getUTCFullYear();
+  return year < 1900 || year > 9999 ? ParcelPreviewIssueReason.FORMAT : date;
+}
+
+/** ตรวจฟอร์มพัสดุ 1 ชิ้น (กติกาเดียวกับแถวในไฟล์นำเข้า · ลำดับปัญหาเดียวกัน) — ไม่ตรวจเลขซ้ำ (ต้องถาม API) */
+export function checkParcelInput(input: ParcelInput): ParcelInputCheck {
+  const issues: ParcelPreviewIssue[] = [];
+  const flag = (field: ParcelField, reason: ParcelPreviewIssueReason) => {
+    if (!issues.some((entry) => entry.field === field)) issues.push({ field, reason });
+  };
+  const rawTracking = cleanParcelText(input.trackingNo);
+  const tracking = normalizeParcelTrackingNo(rawTracking);
+  if (!tracking) flag(ParcelField.TRACKING_NO, ParcelPreviewIssueReason.REQUIRED);
+  else if (!PARCEL_TRACKING_NO_PATTERN.test(tracking)) flag(ParcelField.TRACKING_NO, ParcelPreviewIssueReason.FORMAT);
+
+  const fee = parcelDecimalMinor(input.serviceFee, 2, PARCEL_SERVICE_FEE_MAX_MINOR);
+  if (fee === 'BLANK') flag(ParcelField.SERVICE_FEE, ParcelPreviewIssueReason.REQUIRED);
+  else if (fee === null) flag(ParcelField.SERVICE_FEE, ParcelPreviewIssueReason.FORMAT);
+
+  const weight = parcelDecimalMinor(input.weightKg, 3, PARCEL_WEIGHT_MAX_MINOR);
+  if (weight === 'BLANK') flag(ParcelField.WEIGHT_KG, ParcelPreviewIssueReason.REQUIRED);
+  else if (weight === null) flag(ParcelField.WEIGHT_KG, ParcelPreviewIssueReason.FORMAT);
+
+  const name = cleanParcelText(input.recipientName);
+  if (!name) flag(ParcelField.RECIPIENT_NAME, ParcelPreviewIssueReason.REQUIRED);
+  else if (name.length > PARCEL_RECIPIENT_NAME_MAX) flag(ParcelField.RECIPIENT_NAME, ParcelPreviewIssueReason.FORMAT);
+
+  const postcodeText = cleanParcelText(input.postcode);
+  const postcode = parcelPostcodeOf(input.postcode);
+  if (!postcodeText) flag(ParcelField.POSTCODE, ParcelPreviewIssueReason.REQUIRED);
+  else if (postcode === null) flag(ParcelField.POSTCODE, ParcelPreviewIssueReason.FORMAT);
+
+  const postedAt = parcelPostedAtOf(input.postedAt);
+  if (!(postedAt instanceof Date)) flag(ParcelField.POSTED_AT, postedAt);
+
+  return {
+    trackingNo: issues.some((entry) => entry.field === ParcelField.TRACKING_NO) ? rawTracking : tracking,
+    recipientName: name,
+    postcode: postcode ?? postcodeText,
+    serviceFeeMinor: typeof fee === 'number' ? fee : null,
+    weightMinor: typeof weight === 'number' ? weight : null,
+    postedAt: postedAt instanceof Date ? postedAt : null,
+    issues,
+  };
+}
+
+/** `GET /parcels/tracking-check?trackingNo=&excludeId=` (parcels READ_ONLY) — ฟอร์มตรวจเลขซ้ำตอนพิมพ์ (debounce) · บันทึกจริงตรวจซ้ำอีกครั้ง */
+export interface ParcelTrackingCheckQuery {
+  trackingNo: string;
+  /** พัสดุที่กำลังแก้ (ไม่นับว่าซ้ำกับตัวเอง) */
+  excludeId?: string;
+}
+
+/** พัสดุที่ใช้เลขนั้นอยู่ (ยังไม่ลบ) — ผลตรวจตอนพิมพ์ + `details.existing` ของ 409 `PARCEL_TRACKING_NO_TAKEN` */
+export interface ParcelTrackingOwner {
+  id: string;
+  importId: string;
+  fileName: string;
+}
+
+export interface ParcelTrackingCheckResult {
+  /** เลขหลัง normalize */
+  trackingNo: string;
+  /** รูปแบบผ่าน `PARCEL_TRACKING_NO_PATTERN` (ไม่ผ่าน = ไม่ค้น · `taken: false`) */
+  valid: boolean;
+  taken: boolean;
+  existing: ParcelTrackingOwner | null;
 }
