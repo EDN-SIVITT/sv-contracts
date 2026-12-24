@@ -38,6 +38,17 @@ export const CampaignSouvenirStatus = {
 export type CampaignSouvenirStatus = (typeof CampaignSouvenirStatus)[keyof typeof CampaignSouvenirStatus];
 
 /**
+ * ค่า "จองออนไลน์" ในประวัติ (`CampaignSouvenirChange` ของ `onlineEnabled`) — ช่องจริงใน view/body เป็น boolean (`fundraising_souvenir_rules.online_enabled` · `0080` · `T-366` · SV-ADR-229):
+ * `ON` (ค่าเริ่มต้น) = ผู้บริจาคเห็น/เลือกได้ทาง LINE OA · `OFF` = **ปิดเฉพาะ LINE OA** (แคตตาล็อก · รายละเอียด · ฟอร์มแจ้งบริจาค · ป้าย `hasSouvenirs`) — CMS ยังเลือกได้ปกติ ·
+ * ไม่เกี่ยวกับสต็อก/ยอดจอง · ต่างจาก `SUSPENDED` ที่ปิดทั้ง CMS และ LINE OA
+ */
+export const CampaignSouvenirOnline = {
+  ON: 'ON',
+  OFF: 'OFF',
+} as const;
+export type CampaignSouvenirOnline = (typeof CampaignSouvenirOnline)[keyof typeof CampaignSouvenirOnline];
+
+/**
  * ชนิดสต็อกต่อ (แคมเปญ, ของ) (`fundraising_souvenir_rules.stock_mode` · `0052` · SV-ADR-142 — แทนนโยบายระดับแคมเปญ `campaigns.stock_policy` ที่เลิกอ่านแล้ว) ·
  * ยอดที่แคมเปญ c ใช้ของ s ได้: `RESERVED` = remaining(c,s) เท่านั้น (จองเกินคงเหลือจริงได้ = pre-order · ตัดสต็อกจริงยังต้องมีของ → ออเดอร์รอใน `DRAFT` · SV-ADR-098) ·
  * `CENTRAL` (ค่าเริ่มต้น) หรือไม่มีแถว = remaining(c,s) + max(0, free) · ไม่มีแคมเปญ = max(0, free)
@@ -118,6 +129,8 @@ export interface SouvenirRuleView {
   /** `SUSPENDED` = ไม่อยู่ใน `effective` (`T-194`) */
   status: CampaignSouvenirStatus;
   stockMode: CampaignSouvenirStockMode;
+  /** `false` = ปิดจองออนไลน์ (เฉพาะ LINE OA · ยังอยู่ใน `effective` ของ CMS · `T-366`) */
+  onlineEnabled: boolean;
 }
 
 /** body ของ `PUT /campaigns/:id/souvenir-rules` — `rules` ไม่ส่ง = คงกฎเดิมของแคมเปญ (กฎเก็บไว้แม้สลับโหมด) · `mode` นอก `CUSTOM`/`NONE` (รวม `FUND` เดิม) = 400 */
@@ -421,6 +434,8 @@ export const CampaignSouvenirChangeField = {
   MIN_AMOUNT: 'minAmount',
   STATUS: 'status',
   STOCK_MODE: 'stockMode',
+  /** เปิด/ปิดจองออนไลน์ (`T-366`) — ค่า `CampaignSouvenirOnline` */
+  ONLINE: 'onlineEnabled',
   MODE: 'mode',
   /** ลำดับการแสดงผล (เลขลำดับเริ่ม 1 · `T-327`) — เหตุการณ์ `UPDATED` ของทุกของที่ตำแหน่งเปลี่ยน */
   SORT_ORDER: 'sortOrder',
@@ -471,6 +486,8 @@ export interface CampaignSouvenirItemView {
   minAmount: string;
   status: CampaignSouvenirStatus;
   stockMode: CampaignSouvenirStockMode;
+  /** `false` = ปิดจองออนไลน์ — ผู้บริจาคไม่เห็นใน LINE OA · CMS เลือกได้ปกติ (`T-366` · SV-ADR-229) */
+  onlineEnabled: boolean;
   stock: CampaignSouvenirStockView;
   /** ISO — แก้แถวล่าสุด */
   updatedAt: string;
@@ -512,6 +529,8 @@ export interface CampaignSouvenirUpdateInput {
   /** กติกาเดียวกับเกณฑ์ของของ (0 – `SOUVENIR_VALUE_MAX` · ทศนิยม ≤ 2) */
   minAmount?: string | number;
   status?: CampaignSouvenirStatus;
+  /** เปิด/ปิดจองออนไลน์ (LINE OA) — ไม่ใช่การแก้สต็อก (campaigns MAINTAIN พอ · `T-366`) */
+  onlineEnabled?: boolean;
   stockMode?: CampaignSouvenirStockMode;
   /** ยอดจองรวม (รวมที่ใช้แล้ว) จำนวนเต็ม 0…`CAMPAIGN_ALLOCATION_QTY_MAX` — คงไว้เพื่อความเข้ากันได้ (เว็บใหม่ส่ง `reservedDelta`) */
   reservedQty?: number;
