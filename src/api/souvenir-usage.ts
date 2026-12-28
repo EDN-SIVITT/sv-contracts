@@ -12,6 +12,7 @@ import type { SouvenirReservationCounts, SouvenirReservationTotals } from './sou
 
 /** ลำดับแถวของตารางสถานะรายการบริจาค (= ลำดับแท็บของ list) */
 export const SOUVENIR_USAGE_DONATION_STATUSES: readonly DonationStatus[] = [
+  DonationStatus.ONSITE,
   DonationStatus.PENDING,
   DonationStatus.CONFIRMED,
   DonationStatus.ORDERED,
@@ -21,8 +22,8 @@ export const SOUVENIR_USAGE_DONATION_STATUSES: readonly DonationStatus[] = [
 /** สถานะรายการบริจาคที่**ไม่นับ**เข้า "ความต้องการ" (`demandQty`) */
 export const SOUVENIR_USAGE_DONATION_EXCLUDED: readonly DonationStatus[] = [DonationStatus.REJECTED];
 
-/** รายการบริจาคที่ยังไม่ออกออเดอร์ = ของที่ยังไม่ถูกตัดสต็อก (รอยืนยัน · ยืนยันแล้ว — ยืนยันแล้วไม่มีออเดอร์ active เสมอ · SV-ADR-077) */
-export const SOUVENIR_USAGE_DONATION_PIPELINE: readonly DonationStatus[] = [DonationStatus.PENDING, DonationStatus.CONFIRMED];
+/** รายการบริจาคที่ยังไม่ออกออเดอร์ = ของที่ยังไม่ถูกตัดสต็อก (หน้างาน · รอยืนยัน · ยืนยันแล้ว — ยืนยันแล้วไม่มีออเดอร์ active เสมอ · SV-ADR-077) */
+export const SOUVENIR_USAGE_DONATION_PIPELINE: readonly DonationStatus[] = [DonationStatus.ONSITE, DonationStatus.PENDING, DonationStatus.CONFIRMED];
 
 /** ลำดับแถวของตารางสถานะออเดอร์ (= ลำดับแท็บของ list) */
 export const SOUVENIR_USAGE_ORDER_STATUSES: readonly OrderStatus[] = [

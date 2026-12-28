@@ -234,6 +234,11 @@ export const ErrorCode = {
    * ยกเลิกการยืนยัน ≠ CONFIRMED/มีออเดอร์ active) · ฟอร์ม `PATCH` เปลี่ยนสถานะของ CONFIRMED (`T-119`) — 409 `details { from, to }`
    */
   DONATION_STATUS_INVALID: 'DONATION_STATUS_INVALID',
+  /**
+   * รายการ "หน้างาน" (`ONSITE`) ยังไม่มีข้อมูลที่ฟอร์ม CMS บังคับครบ จึงเปลี่ยนเป็นยืนยัน/ปฏิเสธไม่ได้ (`SV-CR-042` §3 · SV-ADR-230) —
+   * 422 `details { missing: DonationRequiredField[] }` · ทุกทาง: ปุ่ม · ฟอร์ม · หลายรายการ
+   */
+  DONATION_ONSITE_INCOMPLETE: 'DONATION_ONSITE_INCOMPLETE',
   /** แก้/ลบ/อัปโหลด-ลบสลิปของรายการที่ออกออเดอร์แล้ว (`ORDERED` · `T-108`) — 409 `details { status }` (ออเดอร์ที่ผูกดูจาก `DonationView.orders` · `T-113`) · ยกเลิกออเดอร์ก่อน */
   DONATION_NOT_EDITABLE: 'DONATION_NOT_EDITABLE',
   /**

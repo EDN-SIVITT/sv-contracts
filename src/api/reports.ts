@@ -134,6 +134,8 @@ export function percentText(part: number, whole: number): string {
 /** ตัวกรองสถานะ — `COUNTED` (ค่าเริ่มต้น) = `DONATION_COUNTED_STATUSES` นิยามเดียวกับรายรับของ Dashboard · `ALL` = ทุกสถานะ */
 export const DonationReportStatus = {
   COUNTED: 'COUNTED',
+  /** หน้างาน (`SV-CR-042`) — ยังไม่นับเป็นรายรับ */
+  ONSITE: 'ONSITE',
   PENDING: 'PENDING',
   REJECTED: 'REJECTED',
   ALL: 'ALL',
@@ -145,6 +147,7 @@ export const DONATION_REPORT_DEFAULT_STATUS = DonationReportStatus.COUNTED;
 /** สถานะของรายการที่ตัวกรองแต่ละค่าครอบ (`null` = ไม่กรองสถานะ) */
 export const DONATION_REPORT_STATUSES: Readonly<Record<DonationReportStatus, readonly DonationStatus[] | null>> = {
   COUNTED: DONATION_COUNTED_STATUSES,
+  ONSITE: [DonationStatus.ONSITE],
   PENDING: [DonationStatus.PENDING],
   REJECTED: [DonationStatus.REJECTED],
   ALL: null,
@@ -252,7 +255,8 @@ export interface DonationReportDetailRow {
   id: string;
   donationNo: string;
   donationDate: string;
-  donorId: string;
+  /** `null` + รหัสว่าง = รายการหน้างานที่ยังไม่ระบุผู้บริจาค */
+  donorId: string | null;
   donorCode: string;
   donorName: string | null;
   donorTaxId: string | null;
@@ -477,12 +481,14 @@ export function reportAgingBounds(todayYmd: string): { key: ReportAgingBucket; f
 }
 
 /**
- * 3 ส่วนของ R3 (ณ ตอนนี้ · ไม่มีช่วงวันที่ · ไม่รวมแถวที่ลบ) — ค่า = `tab` ของหน้าเว็บ/API
+ * 4 ส่วนของ R3 (ณ ตอนนี้ · ไม่มีช่วงวันที่ · ไม่รวมแถวที่ลบ) — ค่า = `tab` ของหน้าเว็บ/API
+ * `onsiteDonations` = รายการบริจาค `ONSITE` ที่ CMS ต้องเติมข้อมูลแล้วยืนยัน (`SV-CR-042` · นับจาก `created_at` · = แท็บหน้างานของ `/donations`) ·
  * `pendingDonations` = รายการบริจาค `PENDING` (นับจาก `created_at` · จำนวน = แท็บรอยืนยันของ `/donations` = Dashboard `queue.pending`) ·
  * `awaitingOrder` = `CONFIRMED` ที่มีของที่ระลึก (`donation_items` ≥ 1 · นับจากเวลายืนยัน `reviewed_at`) ·
  * `draftOrders` = ออเดอร์ `DRAFT` (นับจาก `created_at` · จำนวน = แท็บรอยืนยันของ `/orders` = Dashboard `orders.byStatus.DRAFT`)
  */
 export const PendingReportSection = {
+  ONSITE_DONATIONS: 'onsiteDonations',
   PENDING_DONATIONS: 'pendingDonations',
   AWAITING_ORDER: 'awaitingOrder',
   DRAFT_ORDERS: 'draftOrders',
@@ -543,7 +549,8 @@ export interface PendingDonationRow extends PendingReportAging {
   /** บันทึกเมื่อ (= `startedAt`) + ผู้บันทึก */
   createdAt: string;
   createdByName: string | null;
-  donorId: string;
+  /** `null` + รหัสว่าง = รายการหน้างานที่ยังไม่ระบุผู้บริจาค (เฉพาะส่วน `onsiteDonations`) */
+  donorId: string | null;
   donorCode: string;
   donorName: string | null;
   donorDeleted: boolean;
@@ -598,6 +605,7 @@ export interface PendingReportTable<Row> extends ReportTablePage<Row> {
 }
 
 export interface PendingReportTables {
+  onsiteDonations: PendingReportTable<PendingDonationRow> | null;
   pendingDonations: PendingReportTable<PendingDonationRow> | null;
   awaitingOrder: PendingReportTable<AwaitingOrderRow> | null;
   draftOrders: PendingReportTable<DraftOrderRow> | null;

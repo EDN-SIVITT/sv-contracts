@@ -14,11 +14,14 @@ import type { SouvenirStatus } from './souvenirs';
  * หน้า LINE OA/picker ยังหักโควตาที่จัดสรรให้แคมเปญอื่นที่ยังไม่ถูกใช้ด้วย (สมการเต็มอยู่ฝั่ง API `souvenir-availability.ts`) · Pre-order (`RESERVED`) ใช้โควตาแคมเปญ
  */
 
-/** สถานะรายการบริจาคที่ถือยอดจองในโหมดนี้ (เฉพาะที่ยังไม่ออกออเดอร์ — `ORDERED` นับที่ออเดอร์) */
+/**
+ * สถานะรายการบริจาคที่ถือยอดจองในโหมดนี้ (เฉพาะที่ยังไม่ออกออเดอร์ — `ORDERED` นับที่ออเดอร์) ·
+ * `ONSITE` (หน้างาน) ถือยอดจอง**ทุกโหมด** — จุดประสงค์ของช่องทางนี้คือกันของให้ตรงกับหน้างานทันที (`SV-CR-042` · SV-ADR-231)
+ */
 export function reservationDonationStatuses(point: SouvenirReservationPoint): readonly DonationStatus[] {
-  if (point === SouvenirReservationPoint.DONATION_CREATED) return [DonationStatus.PENDING, DonationStatus.CONFIRMED];
-  if (point === SouvenirReservationPoint.DONATION_CONFIRMED) return [DonationStatus.CONFIRMED];
-  return [];
+  if (point === SouvenirReservationPoint.DONATION_CREATED) return [DonationStatus.ONSITE, DonationStatus.PENDING, DonationStatus.CONFIRMED];
+  if (point === SouvenirReservationPoint.DONATION_CONFIRMED) return [DonationStatus.ONSITE, DonationStatus.CONFIRMED];
+  return [DonationStatus.ONSITE];
 }
 
 /** ออเดอร์รอยืนยัน (`DRAFT`) ถือยอดจองในโหมดนี้ — ทุกโหมดยกเว้น `ORDER_CONFIRMED` */
@@ -43,6 +46,8 @@ export interface SouvenirReservationCounts {
   confirmedQty: number;
   /** รายการบริจาครอการยืนยัน */
   pendingQty: number;
+  /** รายการบริจาคหน้างาน (`ONSITE`) — นับทุกโหมด */
+  onsiteQty: number;
 }
 
 export interface SouvenirReservationTotals {
@@ -62,7 +67,8 @@ export function reservationTotals(counts: SouvenirReservationCounts, point: Souv
   const pipeline =
     (reservationCountsDraftOrders(point) ? counts.draftQty : 0) +
     (statuses.includes(DonationStatus.CONFIRMED) ? counts.confirmedQty : 0) +
-    (statuses.includes(DonationStatus.PENDING) ? counts.pendingQty : 0);
+    (statuses.includes(DonationStatus.PENDING) ? counts.pendingQty : 0) +
+    (statuses.includes(DonationStatus.ONSITE) ? counts.onsiteQty : 0);
   return {
     stock: counts.onHand + counts.heldQty,
     reserved: counts.heldQty + pipeline,

@@ -16,6 +16,11 @@ export const PermissionSubject = {
   DONORS: 'donors',
   /** รายการบริจาค (e-Donation) — READ_ONLY ดู list/view/สลิป · MAINTAIN สร้าง/แก้/ยืนยัน/ปฏิเสธ/อัปโหลด-ลบสลิป · FULL ลบ (soft · ทุกสถานะ) (`REQ-DNT-*` · `SV-CR-005` ข้อ 3.1) */
   DONATIONS: 'donations',
+  /**
+   * Mobile หน้างาน (e-Donation · `/mobile` · ไม่มีเมนูใน sidebar ของ CMS — `SV-CR-042` · SV-ADR-232) — READ_ONLY ดูรายการบริจาคตามสถานะที่เปิดในตั้งค่า ·
+   * MAINTAIN สร้าง/แก้รายการสถานะ "หน้างาน" + ไฟล์หลักฐาน · FULL ลบรายการสถานะ "หน้างาน" · ไม่เกี่ยวกับสิทธิ์ `donations` ของ CMS · migration `0081` ให้กลุ่มเดิมได้ระดับเท่า `donations`
+   */
+  MOBILE: 'mobile',
   /** ออเดอร์จัดส่งของที่ระลึก (e-Donation) — READ_ONLY ดู/พิมพ์ใบแปะหน้า · MAINTAIN สร้าง/แก้/ยืนยัน/จัดส่ง/ยกเลิก/บันทึกว่าพิมพ์แล้ว · FULL ลบ (ร่างเท่านั้น) (`REQ-ORD-*`) */
   ORDERS: 'orders',
   /**

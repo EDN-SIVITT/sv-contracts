@@ -32,6 +32,8 @@ export const SettingGroup = {
    * ค่า/parser กลาง `./liff-theme.ts` · หน้าเว็บอ่านผ่าน `GET /branding` `liff` (public)
    */
   LIFF: 'liff',
+  /** Mobile หน้างาน (`/mobile` · `SV-CR-042` · SV-ADR-232 · `0081`) — ระยะเวลา session · สถานะที่เห็น · สถานที่รับเริ่มต้น — ค่า/parser กลาง `./mobile.ts` */
+  MOBILE: 'mobile',
 } as const;
 export type SettingGroup = (typeof SettingGroup)[keyof typeof SettingGroup];
 
@@ -211,6 +213,8 @@ export const SettingKey = {
    * สีสถานะรายการบริจาค `#RRGGBB` (บังคับ) — `REQ-SET-052` · SV-ADR-080 · `T-118` · ลำดับ = `DonationStatus` · แผนที่สถานะ → key = `DONATION_STATUS_COLOR_KEYS` (`./donations.ts`) ·
    * ค่าเริ่มต้น `DONATION_STATUS_COLOR_DEFAULTS` · badge/แท็บ/จุดสถานะทุกหน้าอ่านผ่าน `GET /donations/status-colors` (สิทธิ์รายการบริจาค READ_ONLY · ค่าเสีย/ว่าง = ค่าเริ่มต้น)
    */
+  /** สถานะ "หน้างาน" (`0081` · SV-ADR-230) */
+  DONATION_STATUS_COLOR_ONSITE: 'donation.statusColorOnsite',
   DONATION_STATUS_COLOR_PENDING: 'donation.statusColorPending',
   DONATION_STATUS_COLOR_CONFIRMED: 'donation.statusColorConfirmed',
   DONATION_STATUS_COLOR_ORDERED: 'donation.statusColorOrdered',
@@ -281,6 +285,15 @@ export const SettingKey = {
    * **จัดการผ่าน `/settings/liff/themes` เท่านั้น** อยู่ใน `MANAGED_SETTING_KEYS` · ว่าง = ธีมเริ่มต้น (สีเดิม)
    */
   LIFF_COLOR_THEMES: 'liff.colorThemes',
+  /**
+   * ระยะเวลา session ของ `/mobile` (ชั่วโมง · 1–2,160 = 90 วัน) — `SV-CR-042` §1 · SV-ADR-232 · นับใหม่ทุกครั้งที่ใช้งาน · แยกจาก `security.sessionIdleMinutes` ของ CMS ·
+   * ค่าเริ่มต้น `MOBILE_SESSION_HOURS_DEFAULT` · ลดค่า = มีผลกับ session ที่เปิดอยู่ทันที
+   */
+  MOBILE_SESSION_HOURS: 'mobile.sessionHours',
+  /** สถานะรายการบริจาคที่ `/mobile` เห็น (JSON array ของ `DonationStatus`) — `ONSITE` เห็นเสมอ · อ่านด้วย `readMobileVisibleStatuses` */
+  MOBILE_VISIBLE_STATUSES: 'mobile.visibleStatuses',
+  /** สถานที่รับของเริ่มต้นของ `/mobile` (id ใน `order.pickupLocations`) — ว่าง = ไม่บันทึกสถานที่ */
+  MOBILE_PICKUP_LOCATION_ID: 'mobile.pickupLocationId',
 } as const;
 export type SettingKey = (typeof SettingKey)[keyof typeof SettingKey];
 
@@ -396,6 +409,8 @@ export const SETTING_NUMBER_BOUNDS: Readonly<Record<string, { min: number; max: 
   [SettingKey.ORDER_NO_DIGITS]: { min: 1, max: 12 },
   // SV-CR-005 ข้อ 3.2 — เลขที่รายการบริจาคใช้ช่วงเดียวกับเลขที่ออเดอร์
   [SettingKey.DONATION_NO_DIGITS]: { min: 1, max: 12 },
+  // SV-ADR-232 — 1 ชั่วโมง ถึง 90 วัน (0 ไม่ได้ = ทุก session หมดทันที)
+  [SettingKey.MOBILE_SESSION_HOURS]: { min: 1, max: 2160 },
   // SV-ADR-137 — รหัสกองทุนอัตโนมัติ ช่วงเดียวกับเลขลำดับอื่น (คำนำหน้า 10 + 12 หลัก = 22 ≤ `FUNDRAISING_CODE_MAX_LENGTH` 30 — spec ล็อกไว้)
   [SettingKey.FUNDRAISING_FUND_CODE_DIGITS]: { min: 1, max: 12 },
   // SV-ADR-051 — สติ๊กเกอร์ฉลากยา/พัสดุที่เครื่องพิมพ์ความร้อนทั่วไปรองรับ 20–200 mm · ขอบในไม่เกิน 10 mm (ดวง 50 mm ยังมีที่พิมพ์)
@@ -488,6 +503,7 @@ export const SETTING_STRING_RULES: Readonly<Record<string, SettingStringRule>> =
   [SettingKey.ORDER_NO_COLOR]: HEX_COLOR_RULE,
   [SettingKey.DONATION_NO_COLOR]: HEX_COLOR_RULE,
   // SV-ADR-080 — สีสถานะรายการบริจาค (ค่าเสียที่แก้ตรง DB → `GET /donations/status-colors` ใช้ค่าเริ่มต้นของสถานะนั้น)
+  [SettingKey.DONATION_STATUS_COLOR_ONSITE]: HEX_COLOR_RULE,
   [SettingKey.DONATION_STATUS_COLOR_PENDING]: HEX_COLOR_RULE,
   [SettingKey.DONATION_STATUS_COLOR_CONFIRMED]: HEX_COLOR_RULE,
   [SettingKey.DONATION_STATUS_COLOR_ORDERED]: HEX_COLOR_RULE,

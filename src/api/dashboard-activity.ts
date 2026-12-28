@@ -11,7 +11,7 @@ import type { DashboardRangeView, DashboardSummaryQuery } from './dashboard';
 export const DashboardActivitySource = {
   /** ผู้บริจาคแจ้งเองผ่านหน้า LINE OA */
   LINE_OA: 'LINE_OA',
-  /** เจ้าหน้าที่บันทึกในระบบหลังบ้าน */
+  /** เจ้าหน้าที่บันทึกในระบบหลังบ้าน (รวมช่องทางหน้างาน `/mobile` — เจ้าหน้าที่เป็นผู้บันทึก) */
   STAFF: 'STAFF',
   /** นำเข้าจากไฟล์ข้อมูลเดิม (`SV-CR-035`) — เวลา = timestamp ในไฟล์ ไม่ใช่เวลาที่กดนำเข้า */
   IMPORT: 'IMPORT',

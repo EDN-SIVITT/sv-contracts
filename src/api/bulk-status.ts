@@ -1,4 +1,4 @@
-import { DonationStatus } from './donations';
+import { DONATION_OPEN_STATUSES, DonationStatus } from './donations';
 import type { DeliveryMethod } from './delivery';
 import { OrderStatus, canTransition, type OrderStatusConfirmProof } from './orders';
 
@@ -40,17 +40,17 @@ export interface BulkStatusResult<S extends string> {
 
 /**
  * สถานะปลายทางที่เปลี่ยนพร้อมกันได้ — เฉพาะการเปลี่ยนสถานะล้วน (ไม่สร้าง/ยกเลิกออเดอร์):
- * CONFIRMED (จาก PENDING · "ยืนยัน") · REJECTED (จาก PENDING · "ปฏิเสธ" เหตุผลบังคับ) · PENDING (จาก CONFIRMED · "ยกเลิกการยืนยัน" · donations FULL · เหตุผลบังคับ)
+ * CONFIRMED (จาก PENDING/ONSITE · "ยืนยัน") · REJECTED (จาก PENDING/ONSITE · "ปฏิเสธ" เหตุผลบังคับ) — ONSITE ข้อมูลไม่ครบ = ใบนั้นล้ม `DONATION_ONSITE_INCOMPLETE` · PENDING (จาก CONFIRMED · "ยกเลิกการยืนยัน" · donations FULL · เหตุผลบังคับ)
  * ORDERED/ยกเลิกออเดอร์ = ต้องเลือกผู้รับ/ของต่อรายการ → ทำทีละรายการเหมือนเดิม
  */
 export const DONATION_BULK_STATUSES = [DonationStatus.CONFIRMED, DonationStatus.REJECTED, DonationStatus.PENDING] as const;
 export type DonationBulkStatus = (typeof DONATION_BULK_STATUSES)[number];
 
 /** สถานะต้นทางที่ไปสถานะปลายทางแบบ bulk ได้ */
-export const DONATION_BULK_FROM: Readonly<Record<DonationBulkStatus, DonationStatus>> = {
-  [DonationStatus.CONFIRMED]: DonationStatus.PENDING,
-  [DonationStatus.REJECTED]: DonationStatus.PENDING,
-  [DonationStatus.PENDING]: DonationStatus.CONFIRMED,
+export const DONATION_BULK_FROM: Readonly<Record<DonationBulkStatus, readonly DonationStatus[]>> = {
+  [DonationStatus.CONFIRMED]: DONATION_OPEN_STATUSES,
+  [DonationStatus.REJECTED]: DONATION_OPEN_STATUSES,
+  [DonationStatus.PENDING]: [DonationStatus.CONFIRMED],
 };
 
 /** ปลายทางที่ต้องมีเหตุผล (trim ไม่ว่าง ≤ `DONATION_REJECT_REASON_MAX_LENGTH`) */
@@ -58,7 +58,7 @@ export const DONATION_BULK_REASON_REQUIRED: readonly DonationBulkStatus[] = [Don
 
 /** `donationBulkApplicable('PENDING', 'CONFIRMED')` → `true` — หน้าเว็บใช้นับ "ใช้ได้กับ N รายการ" · API ตรวจซ้ำใต้ล็อก */
 export function donationBulkApplicable(from: DonationStatus, to: DonationBulkStatus): boolean {
-  return DONATION_BULK_FROM[to] === from;
+  return DONATION_BULK_FROM[to].includes(from);
 }
 
 /** body ของ `POST /donations/bulk-status` */

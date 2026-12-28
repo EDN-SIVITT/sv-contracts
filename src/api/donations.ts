@@ -22,11 +22,13 @@ import type { SouvenirStatus } from './souvenirs';
  */
 
 /**
- * สถานะ — `PENDING` รอการยืนยัน · `CONFIRMED` ยืนยัน (นับเข้ายอดสะสมผู้บริจาค) · `ORDERED` ออกออเดอร์แล้ว (`T-108` · SV-ADR-072 —
+ * สถานะ — `ONSITE` หน้างาน (`SV-CR-042` · SV-ADR-230 — เจ้าหน้าที่สร้างจาก `/mobile` เพื่อกันโควตาของทันที · ข้อมูลผู้บริจาคว่างได้ · CMS เติมให้ครบแล้วจึงยืนยัน/ปฏิเสธ ·
+ * ไปเป็น `PENDING` ไม่ได้ · ใช้เฉพาะ `source = ONSITE`) · `PENDING` รอการยืนยัน · `CONFIRMED` ยืนยัน (นับเข้ายอดสะสมผู้บริจาค) · `ORDERED` ออกออเดอร์แล้ว (`T-108` · SV-ADR-072 —
  * ส่งข้อมูลไปสร้างออเดอร์แล้ว · ยังนับเข้ายอดสะสม · **ดูได้อย่างเดียว** ทำได้แค่ "ยกเลิกออเดอร์") · `REJECTED` ปฏิเสธ (เหตุผลบังคับ)
  * ลำดับ key = ลำดับแท็บ/ตัวเลือกบนหน้าเว็บ · ฟอร์มตั้งได้เฉพาะ `DONATION_FORM_STATUSES`
  */
 export const DonationStatus = {
+  ONSITE: 'ONSITE',
   PENDING: 'PENDING',
   CONFIRMED: 'CONFIRMED',
   ORDERED: 'ORDERED',
@@ -36,6 +38,8 @@ export type DonationStatus = (typeof DonationStatus)[keyof typeof DonationStatus
 
 /** สถานะที่ฟอร์ม (`POST`/`PATCH /donations`) ตั้งได้ — `ORDERED` ได้จากปุ่ม "ออกออเดอร์" เท่านั้น (ส่งมา → 422 `VALIDATION_FAILED` `{ field: 'status', reason: 'ORDER_ACTION_ONLY' }`) */
 export const DONATION_FORM_STATUSES: readonly DonationStatus[] = [DonationStatus.PENDING, DonationStatus.CONFIRMED, DonationStatus.REJECTED];
+/** สถานะที่ฟอร์มตั้งได้ของรายการช่องทาง "หน้างาน" — ไม่มี `PENDING` (`SV-CR-042` §3 · SV-ADR-230) */
+export const DONATION_ONSITE_FORM_STATUSES: readonly DonationStatus[] = [DonationStatus.ONSITE, DonationStatus.CONFIRMED, DonationStatus.REJECTED];
 /** สถานะที่นับเข้ายอดบริจาคสะสมของผู้บริจาค (`donors.donation_count` / `donation_total`) — ออกออเดอร์แล้วยอดสะสมต้องไม่ลด */
 export const DONATION_COUNTED_STATUSES: readonly DonationStatus[] = [DonationStatus.CONFIRMED, DonationStatus.ORDERED];
 /** สถานะอ่านอย่างเดียว — `PATCH` · `DELETE` · อัปโหลด/ลบสลิป → 409 `DONATION_NOT_EDITABLE` (ยกเลิกออเดอร์ก่อน) */
@@ -76,20 +80,50 @@ export interface DonationPaymentLockedDetails {
   fields: DonationPaymentField[];
 }
 
-/** ช่องทางที่สร้างรายการ — `STAFF` เจ้าหน้าที่บันทึก (รอบนี้) · `LINE_OA` ผู้บริจาคแจ้งเองผ่าน LINE OA (จองค่าไว้รอบหน้า · Q-050) */
+/** ช่องทางที่สร้างรายการ — `STAFF` เจ้าหน้าที่บันทึกใน CMS · `LINE_OA` ผู้บริจาคแจ้งเองผ่าน LINE OA · `ONSITE` เจ้าหน้าที่หน้างานสร้างจาก `/mobile` (`SV-CR-042`) */
 export const DonationSource = {
   STAFF: 'STAFF',
   LINE_OA: 'LINE_OA',
+  ONSITE: 'ONSITE',
 } as const;
 export type DonationSource = (typeof DonationSource)[keyof typeof DonationSource];
 
+/** สถานะ "ยังไม่ตรวจ" ของช่องทางนั้น — สถานะตอนสร้าง และปลายทางของ "ยกเลิกการยืนยัน" (หน้างาน = `ONSITE` · อื่น = `PENDING` · SV-ADR-230) */
+export function donationOpenStatus(source: DonationSource): DonationStatus {
+  return source === DonationSource.ONSITE ? DonationStatus.ONSITE : DonationStatus.PENDING;
+}
+
+/** ตัวเลือกสถานะของฟอร์มแก้ไขตามช่องทาง */
+export function donationFormStatuses(source: DonationSource): readonly DonationStatus[] {
+  return source === DonationSource.ONSITE ? DONATION_ONSITE_FORM_STATUSES : DONATION_FORM_STATUSES;
+}
+
+/** สถานะที่ยังไม่ตรวจ (ยืนยัน/ปฏิเสธได้) — หน้างาน + รอการยืนยัน */
+export const DONATION_OPEN_STATUSES: readonly DonationStatus[] = [DonationStatus.ONSITE, DonationStatus.PENDING];
+
+/** ช่องที่ฟอร์ม CMS บังคับแต่รายการ "หน้างาน" อาจยังว่าง (ยอด/วันที่/ของที่ระลึกมีเสมอ) */
+export const DonationRequiredField = {
+  DONOR: 'donor',
+  RECIPIENT_NAME: 'recipientName',
+} as const;
+export type DonationRequiredField = (typeof DonationRequiredField)[keyof typeof DonationRequiredField];
+
+/** ช่องที่ยังขาดก่อนยืนยัน/ปฏิเสธรายการ "หน้างาน" — API ตรวจใต้ล็อก · หน้าเว็บใช้แสดงรายการ/ปิดปุ่ม (ตัวเดียวกัน) */
+export function donationMissingFields(input: { donor: unknown; recipientName: string | null | undefined }): DonationRequiredField[] {
+  const missing: DonationRequiredField[] = [];
+  if (!input.donor) missing.push(DonationRequiredField.DONOR);
+  if (!input.recipientName?.trim()) missing.push(DonationRequiredField.RECIPIENT_NAME);
+  return missing;
+}
+
 /**
  * ตัวกรองแหล่งที่มาของหน้า list (`GET /donations?source=` · `T-267` · SV-ADR-181) — แยกจาก `DonationSource` (ค่าที่เก็บในแถวไม่เปลี่ยน · รายงานยังใช้ `DonationSource`)
- * `LINE_OA` ผู้บริจาคแจ้งเอง · `STAFF` เจ้าหน้าที่บันทึกใน CMS (**ไม่รวม**รายการนำเข้า) · `IMPORT` เจ้าหน้าที่นำเข้า .xlsx (`import_batch_id` มีค่า · `SV-CR-035`) — 3 ค่าไม่ทับกัน
+ * `LINE_OA` ผู้บริจาคแจ้งเอง · `STAFF` เจ้าหน้าที่บันทึกใน CMS (**ไม่รวม**รายการนำเข้า) · `ONSITE` หน้างาน (`/mobile`) · `IMPORT` เจ้าหน้าที่นำเข้า .xlsx (`import_batch_id` มีค่า · `SV-CR-035`) — 4 ค่าไม่ทับกัน
  */
 export const DonationSourceFilter = {
   LINE_OA: 'LINE_OA',
   STAFF: 'STAFF',
+  ONSITE: 'ONSITE',
   IMPORT: 'IMPORT',
 } as const;
 export type DonationSourceFilter = (typeof DonationSourceFilter)[keyof typeof DonationSourceFilter];
@@ -97,13 +131,14 @@ export type DonationSourceFilter = (typeof DonationSourceFilter)[keyof typeof Do
 /**
  * วงจรสถานะผ่านปุ่ม (ไม่รวมฟอร์มแก้ไข — `PATCH` ตั้ง PENDING/CONFIRMED/REJECTED ได้เมื่อเป็น PENDING/REJECTED · CONFIRMED ส่งได้แค่ค่าเดิม
  * (อื่น → 409 `DONATION_STATUS_INVALID` · SV-ADR-081) · `ORDERED` แก้ไม่ได้)
- * PENDING → CONFIRMED/REJECTED (ยืนยัน/ปฏิเสธ) · CONFIRMED → ORDERED (ออกออเดอร์) / PENDING (ยกเลิกการยืนยัน · FULL · เหตุผลบังคับ · `T-119`) ·
+ * PENDING/ONSITE → CONFIRMED/REJECTED (ยืนยัน/ปฏิเสธ · ONSITE ต้องข้อมูลครบ `donationMissingFields`) · CONFIRMED → ORDERED (ออกออเดอร์) / PENDING (ยกเลิกการยืนยัน · FULL · เหตุผลบังคับ · `T-119` · ช่องทางหน้างาน = ONSITE) ·
  * ORDERED → CONFIRMED (ยกเลิกออเดอร์ — จากเมนูไหนก็ได้)
- * แต่ละปุ่มเริ่มได้จากสถานะเดียว (`DONATION_ACTION_TRANSITIONS`) · ไม่ตรง → 409 `DONATION_STATUS_INVALID` details `{ from, to }`
+ * แต่ละปุ่มเริ่มได้จากสถานะที่กำหนด (`DONATION_ACTION_TRANSITIONS`) · ไม่ตรง → 409 `DONATION_STATUS_INVALID` details `{ from, to }`
  */
 export const DONATION_STATUS_TRANSITIONS: Readonly<Record<DonationStatus, readonly DonationStatus[]>> = {
+  ONSITE: [DonationStatus.CONFIRMED, DonationStatus.REJECTED],
   PENDING: [DonationStatus.CONFIRMED, DonationStatus.REJECTED],
-  CONFIRMED: [DonationStatus.ORDERED, DonationStatus.PENDING],
+  CONFIRMED: [DonationStatus.ORDERED, DonationStatus.PENDING, DonationStatus.ONSITE],
   ORDERED: [DonationStatus.CONFIRMED],
   REJECTED: [],
 };
@@ -119,25 +154,31 @@ export function canTransitionDonation(from: DonationStatus, to: DonationStatus):
  * `unconfirm` = `POST /donations/:id/unconfirm` (`T-119` · SV-ADR-081 · donations FULL · ต้องไม่มีออเดอร์ active)
  */
 export const DONATION_ACTION_TRANSITIONS = {
-  confirm: { from: DonationStatus.PENDING, to: DonationStatus.CONFIRMED },
-  reject: { from: DonationStatus.PENDING, to: DonationStatus.REJECTED },
-  unconfirm: { from: DonationStatus.CONFIRMED, to: DonationStatus.PENDING },
-  order: { from: DonationStatus.CONFIRMED, to: DonationStatus.ORDERED },
-  cancelOrder: { from: DonationStatus.ORDERED, to: DonationStatus.CONFIRMED },
-} as const satisfies Record<string, { from: DonationStatus; to: DonationStatus }>;
+  confirm: { from: DONATION_OPEN_STATUSES, to: DonationStatus.CONFIRMED },
+  reject: { from: DONATION_OPEN_STATUSES, to: DonationStatus.REJECTED },
+  unconfirm: { from: [DonationStatus.CONFIRMED], to: DonationStatus.PENDING },
+  order: { from: [DonationStatus.CONFIRMED], to: DonationStatus.ORDERED },
+  cancelOrder: { from: [DonationStatus.ORDERED], to: DonationStatus.CONFIRMED },
+} as const satisfies Record<string, { from: readonly DonationStatus[]; to: DonationStatus }>;
 export type DonationStatusAction = keyof typeof DONATION_ACTION_TRANSITIONS;
+
+/** ปลายทางของปุ่มตามช่องทาง — ต่างจากตารางเฉพาะ `unconfirm` ของช่องทางหน้างาน (กลับ `ONSITE` ไม่ใช่ `PENDING` · SV-ADR-230) */
+export function donationActionTarget(action: DonationStatusAction, source: DonationSource): DonationStatus {
+  return action === 'unconfirm' ? donationOpenStatus(source) : DONATION_ACTION_TRANSITIONS[action].to;
+}
 
 /** `canDonationAction('CONFIRMED', 'order')` → `true` */
 export function canDonationAction(status: DonationStatus, action: DonationStatusAction): boolean {
-  return DONATION_ACTION_TRANSITIONS[action].from === status;
+  return (DONATION_ACTION_TRANSITIONS[action].from as readonly DonationStatus[]).includes(status);
 }
 
 /**
- * สีต่อสถานะ (SV-ADR-080 · `T-118` · `REQ-SET-052`) — ตั้งค่าได้ในเมนู ตั้งค่า → รายการบริจาค (4 key หมวด `donation` · `#RRGGBB` ตาม `SETTING_STRING_RULES`) ·
+ * สีต่อสถานะ (SV-ADR-080 · `T-118` · `REQ-SET-052`) — ตั้งค่าได้ในเมนู ตั้งค่า → รายการบริจาค (5 key หมวด `donation` · `#RRGGBB` ตาม `SETTING_STRING_RULES`) ·
  * แบบเดียวกับสีสถานะออเดอร์ (`ORDER_STATUS_COLOR_KEYS` · SV-ADR-075): badge = จุดสี + พื้นสีจาง + ตัวอักษรสีปกติของธีม · แท็บที่เลือก = เส้นใต้ + ตัวเลขสีสถานะ ·
  * อ่านผ่าน `GET /donations/status-colors` (สิทธิ์รายการบริจาค READ_ONLY · ค่าเสีย/ว่าง = ค่าเริ่มต้น)
  */
 export const DONATION_STATUS_COLOR_KEYS: Readonly<Record<DonationStatus, SettingKey>> = {
+  ONSITE: SettingKey.DONATION_STATUS_COLOR_ONSITE,
   PENDING: SettingKey.DONATION_STATUS_COLOR_PENDING,
   CONFIRMED: SettingKey.DONATION_STATUS_COLOR_CONFIRMED,
   ORDERED: SettingKey.DONATION_STATUS_COLOR_ORDERED,
@@ -149,6 +190,7 @@ export const DONATION_STATUS_COLOR_KEYS: Readonly<Record<DonationStatus, Setting
  * = สี token ของธีมที่ badge ใช้ก่อน `T-118` (หน้าตาเดิมไม่เปลี่ยน): รอการยืนยัน `--color-warning` · ยืนยัน `--color-success` · ออกออเดอร์แล้ว `--color-brand` · ปฏิเสธ `--color-danger`
  */
 export const DONATION_STATUS_COLOR_DEFAULTS: Readonly<DonationStatusColors> = {
+  ONSITE: '#7C3AED',
   PENDING: '#F59E0B',
   CONFIRMED: '#16A34A',
   ORDERED: '#2563EB',
@@ -471,7 +513,8 @@ export interface DonationListItemView {
   importBatchId: string | null;
   /** หมายเหตุ ≤ `DONATION_NOTE_MAX_LENGTH` — คอลัมน์ "หมายเหตุ" ของ list (ตัดบรรทัดเดียว · คำสั่งเจ้าของ) · `null` = ไม่มี (`T-087`) */
   note: string | null;
-  donor: DonationDonorView;
+  /** `null` = รายการหน้างานที่ยังไม่ระบุผู้บริจาค (เฉพาะสถานะ `ONSITE` · SV-ADR-230) */
+  donor: DonationDonorView | null;
   /** กองทุน (+ โปรแกรม) ที่รับบริจาค · `null` = ยังไม่ระบุ (ข้อมูลเดิม / LINE OA · Q-086) — join ใน query เดียวกับ list (`T-126`) */
   fund: DonationFundView | null;
   /** แคมเปญ · `null` = ไม่ระบุแคมเปญ */
@@ -533,7 +576,7 @@ export interface DonationListResponse extends ApiListResponse<DonationListItemVi
  */
 export interface DonationView extends DonationListItemView, OrderRecipientView {
   /** ผู้บริจาค (join สด) + จำนวนครั้งที่บริจาค (`T-199`) */
-  donor: DonationViewDonorView;
+  donor: DonationViewDonorView | null;
   /** มีค่าเฉพาะ `REJECTED` */
   rejectReason: string | null;
   /** ผู้ยืนยัน/ปฏิเสธ + เวลา — ตั้งเมื่อเปลี่ยนเป็น CONFIRMED/REJECTED · กลับเป็น PENDING = `null` */
@@ -626,7 +669,10 @@ export interface DonationCreateInput {
  * body ของ `PATCH /donations/:id` — ส่งเฉพาะช่องที่แก้ · ส่ง `items` = **แทนทั้งชุด** (คิดเกณฑ์/มูลค่าปัจจุบันใหม่ + ตรวจงบ) · ไม่ส่ง = รายการเดิม
  * ไม่ส่ง `items` แต่ยอดเปลี่ยน = เทียบกับเกณฑ์รวมที่บันทึกไว้ (`souvenirTotalThreshold`) · ไม่แตะยอด/รายการ = ไม่ตรวจงบ (รายการเดิมที่เกณฑ์รวมเกินยอดยังแก้ช่องอื่นได้)
  */
-export type DonationUpdateInput = Partial<DonationCreateInput>;
+export type DonationUpdateInput = Partial<Omit<DonationCreateInput, 'donorId'>> & {
+  /** `null` = ยังไม่ระบุผู้บริจาค — เฉพาะรายการหน้างานที่ยังเป็น `ONSITE` (อื่น = 422 `{ field: 'donorId' }`) */
+  donorId?: string | null;
+};
 
 /**
  * body ของ `PATCH /donations/:id/additional-info` (`T-263` · Q-161) — แก้ "ข้อมูลประกอบ" อย่างเดียวได้**ทุกสถานะ** (รวม `ORDERED` / รายการนำเข้า) ·

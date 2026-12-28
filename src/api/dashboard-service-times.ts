@@ -59,6 +59,8 @@ export const DASHBOARD_SERVICE_TIME_E2E_STAGES: readonly DashboardServiceTimeSta
  * ลำดับ = ลำดับแถวบนหน้าเว็บ (ตามเส้นทางงาน)
  */
 export const DashboardServiceTimeQueue = {
+  /** รายการหน้างาน `ONSITE` รอเติมข้อมูล/ยืนยัน (`SV-CR-042`) — อายุจาก `created_at` (= แท็บหน้างานของ `/donations`) */
+  ONSITE_DONATIONS: 'ONSITE_DONATIONS',
   /** รายการรอยืนยัน `PENDING` — อายุจาก `created_at` (= แท็บรอยืนยันของ `/donations`) */
   PENDING_DONATIONS: 'PENDING_DONATIONS',
   /** รอออกออเดอร์ = `CONFIRMED` ที่มีของที่ระลึก (นิยาม R3 `awaitingOrder`) — อายุจาก `COALESCE(reviewed_at, created_at)` */
@@ -77,6 +79,7 @@ export const DashboardServiceTimeQueue = {
 export type DashboardServiceTimeQueue = (typeof DashboardServiceTimeQueue)[keyof typeof DashboardServiceTimeQueue];
 
 export const DASHBOARD_SERVICE_TIME_DONATION_QUEUES: readonly DashboardServiceTimeQueue[] = [
+  DashboardServiceTimeQueue.ONSITE_DONATIONS,
   DashboardServiceTimeQueue.PENDING_DONATIONS,
   DashboardServiceTimeQueue.AWAITING_ORDER,
 ];

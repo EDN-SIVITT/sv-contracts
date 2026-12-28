@@ -54,3 +54,4 @@ export * from './api/dashboard-service-times';
 export * from './api/dates';
 export * from './api/reports';
 export * from './api/list-nav';
+export * from './api/mobile';

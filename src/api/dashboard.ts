@@ -253,7 +253,7 @@ export interface DashboardTopSouvenir {
 
 /**
  * ของที่ระลึกที่ได้รับความสนใจ (`T-281` · SV-ADR-191) — จากรายการบริจาค**ทุกสถานะยกเว้น `REJECTED`** (ไม่ถูกลบ) ตาม `donation_date` ในช่วง
- * เห็นความต้องการตั้งแต่คำขอเข้ามา ไม่ต้องรอเจ้าหน้าที่ยืนยัน · `qty` = ทั้งหมด · `pendingQty` = ส่วนที่ยังรอการยืนยัน (`PENDING`) ·
+ * เห็นความต้องการตั้งแต่คำขอเข้ามา ไม่ต้องรอเจ้าหน้าที่ยืนยัน · `qty` = ทั้งหมด · `pendingQty` = ส่วนที่ยังไม่ตรวจ (`PENDING` + `ONSITE` หน้างาน) ·
  * ส่วนที่เหลือ (`qty - pendingQty`) = ยืนยันแล้ว/ออกออเดอร์แล้ว (ชุดเดียวกับ `topSouvenirs`)
  */
 export interface DashboardInterestSouvenir extends DashboardTopSouvenir {
@@ -266,8 +266,8 @@ export interface DashboardDonationsSection {
   byStatus: DashboardDonationStatusRow[];
   /** รายรับต่อ bucket ต่อเนื่องครบทุก bucket (ไม่มีรายการ = 0) */
   trend: DashboardTrendPoint[];
-  /** งานค้างทั้งหมดตอนนี้ (ไม่ขึ้นกับช่วง) — ลิงก์ `/donations?status=PENDING` · `/donations?status=CONFIRMED` */
-  queue: { pending: DashboardCountAmount; confirmedNotOrdered: DashboardCountAmount };
+  /** งานค้างทั้งหมดตอนนี้ (ไม่ขึ้นกับช่วง) — ลิงก์ `/donations?status=ONSITE` (`SV-CR-042`) · `/donations?status=PENDING` · `/donations?status=CONFIRMED` */
+  queue: { onsite: DashboardCountAmount; pending: DashboardCountAmount; confirmedNotOrdered: DashboardCountAmount };
   /** ของที่ระลึกที่ถูกเลือกมากสุด (`donation_items` — ไม่ใช่การแจกของ R5 · SV-ADR-099) ≤ `DASHBOARD_TOP_LIMIT` — จากรายการที่นับรายรับในช่วง */
   topSouvenirs: DashboardTopSouvenir[];
   /** ชิ้นของที่ระลึกรวมของรายการที่นับรายรับในช่วง */
@@ -280,17 +280,20 @@ export interface DashboardDonationsSection {
   /** ชิ้นรวม (ทุกสถานะยกเว้นปฏิเสธ) ในช่วง · `interestPendingQty` = ส่วนที่รอการยืนยัน */
   interestQty: number;
   interestPendingQty: number;
+  /** ส่วนของ `interestPendingQty` ที่เป็นรายการหน้างาน (`ONSITE` · `SV-CR-042`) — ลิงก์แยกจากรอการยืนยันให้เลขตรงกับ list */
+  interestOnsiteQty: number;
   /**
    * วิธีรับของที่ระลึก (`T-292` · SV-ADR-194) — รายการที่มีของในช่วง ทุกสถานะยกเว้นปฏิเสธ · เพิ่มทีหลัง: API รุ่นก่อนได้ `undefined` → ไม่แสดงการ์ด
    */
   delivery?: DashboardDeliverySplit;
 }
 
-/** จำนวนรายการของวิธีรับหนึ่ง — `qty` = ชิ้นของที่ระลึกรวม · `pendingCount` = ส่วนที่รอการยืนยัน */
+/** จำนวนรายการของวิธีรับหนึ่ง — `qty` = ชิ้นของที่ระลึกรวม · `pendingCount` = ส่วนที่ยังไม่ตรวจ (รอการยืนยัน + หน้างาน) · `onsiteCount` = เฉพาะหน้างาน (`SV-CR-042`) */
 export interface DashboardDeliveryCount {
   count: number;
   qty: number;
   pendingCount: number;
+  onsiteCount: number;
 }
 
 /** สรุปจัดส่ง/รับเอง + รับเองแยกสถานที่ (≤ `DASHBOARD_TOP_LIMIT` · `locationId = null` = ไม่ระบุสถานที่) */
